@@ -8,6 +8,7 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
@@ -117,15 +118,11 @@ def main() -> None:
 
         mask_overlay = original.copy().convert("RGBA")
         resized_mask = mask.resize(original.size, Image.Resampling.NEAREST)
-        mask_rgba = Image.new("RGBA", original.size, (255, 64, 75, 0))
-        mask_pixels = resized_mask.load()
-        alpha_pixels = mask_rgba.load()
-        mask_count = 0
-        for y in range(original.height):
-            for x in range(original.width):
-                if mask_pixels[x, y] > 0:
-                    alpha_pixels[x, y] = (255, 64, 75, 125)
-                    mask_count += 1
+        mask_array = np.asarray(resized_mask) > 0
+        mask_count = int(mask_array.sum())
+        rgba = np.zeros((original.height, original.width, 4), dtype=np.uint8)
+        rgba[mask_array] = (255, 64, 75, 125)
+        mask_rgba = Image.fromarray(rgba, mode="RGBA")
         mask_overlay = Image.alpha_composite(mask_overlay, mask_rgba).convert("RGB")
         overlay_preview = fit(mask_overlay, panel_width, panel_height)
         right_y = panel_y + (panel_height - overlay_preview.height) // 2
