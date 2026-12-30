@@ -86,7 +86,22 @@ Before using ForgeGuard for actual component inspection, collect normal and defe
 
 Keep part-level or production-batch-level groups separate between train, validation and test to reduce leakage. Add defect masks/bounding boxes with consistent labelling. The validation and test sets should include unseen physical parts and camera conditions.
 
-## 5. Evaluation
+## 5. Visual annotation review
+
+After conversion, generate a contact sheet of one anomalous example per available category plus several normal images:
+
+```bash
+python api/datasets/preview_yolo_labels.py \
+  --dataset api/datasets/forgeguard-data \
+  --split train \
+  --output runs/forgeguard/annotation-review.jpg
+```
+
+Open `runs/forgeguard/annotation-review.jpg` and verify that every red box covers the visible anomaly without excessive background. Normal samples should have no red box. Review multiple categories and inspect the original high-resolution image when a box appears suspicious.
+
+The converter clamps normalized box centers to keep pixel-derived boxes inside image boundaries and writes ten decimal places to avoid tiny out-of-range edges caused by rounding.
+
+## 6. Evaluation
 
 Before setting operational thresholds:
 
