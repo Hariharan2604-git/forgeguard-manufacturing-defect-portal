@@ -265,13 +265,32 @@ def main() -> None:
         for index, image_path_text in enumerate(image_paths):
             image_path = Path(image_path_text)
             mask_path = category_root / "val" / "ground_truth" / (image_path.stem + ".png")
-            if not mask_path.is_file():
-                raise FileNotFoundError("Ground-truth mask missing for {}: {}".format(image_path, mask_path))
 
-            with Image.open(mask_path) as mask_image:
-                truth_image = mask_image.convert("L")
-                truth = np.asarray(truth_image) > 0
+            with Image.open(image_path) as image:
+                original = image.convert("RGB")
 
+            # Normal VisA images have an implicit all-zero mask; anomalous
+            # images must have an explicit ground-truth mask.
+            split_label = image_path.parent.name
+            if split_label not in {"good", "bad"}:
+                raise RuntimeError(
+                    "Unexpected validation image folder {!r} for {}".format(split_label, image_path)
+                )
+
+            if mask_path.is_file():
+                with Image.open(mask_path) as mask_image:
+                    truth_image = mask_image.convert("L").resize(
+                        original.size, Image.Resampling.NEAREST
+                    )
+                    truth = np.asarray(truth_image) > 0
+            elif split_label == "good":
+                truth = np.zeros((original.height, original.width), dtype=bool)
+            else:
+                raise FileNotFoundError(
+                    "Anomalous validation image is missing its ground-truth mask: {} -> {}".format(
+                        image_path, mask_path
+                    )
+                )
             anomaly_map = anomaly_maps[index].astype(np.float32)
             default_mask = default_masks[index] > 0
             if anomaly_map.ndim != 2 or default_mask.ndim != 2:
@@ -287,11 +306,8 @@ def main() -> None:
                     )
                 ) > 0
 
-            with Image.open(image_path) as image:
-                original = image.convert("RGB")
-
             tp, fp, fn, tn = binary_counts(default_mask, truth)
-            label = "anomaly" if truth.any() else "normal"
+            label = "anomaly" if split_label == "bad" else "normal"
             records.append({
                 "category": args.category,
                 "filename": image_path.name,
