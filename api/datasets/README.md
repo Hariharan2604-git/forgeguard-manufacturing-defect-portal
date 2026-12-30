@@ -1,140 +1,222 @@
 # ForgeGuard Vision dataset preparation
 
-## Initial multi-category baseline: VisA
+## Recommended baseline: binary semantic segmentation
 
-For the first multi-category defect/no-defect baseline, use the **Visual Anomaly (VisA)** dataset. The original dataset contains 10,821 images across 12 object subsets, with normal/anomalous image labels and pixel-level anomaly masks. The dataset is licensed under **CC BY 4.0**; retain attribution and the dataset citation when using it. It is a research benchmark, not a substitute for images from the actual factory, materials, camera, and lighting where ForgeGuard will be used.
+ForgeGuard's recommended VisA experiment now uses **pixel-level semantic segmentation**, not one enclosing bounding box per anomalous image. VisA provides pixel-level anomaly masks, and a semantic model can learn a binary class map:
+
+| Pixel ID | Class | Meaning |
+|---:|---|---|
+| 0 | background | Normal surface / non-anomalous pixels |
+| 1 | defect_region | Pixels marked anomalous by the VisA mask |
+
+Ultralytics YOLO26 semantic models use the `-sem` suffix (for example, `yolo26n-sem.pt`). Their PNG semantic dataset format pairs each image with a single-channel mask of the same filename stem. Pixel values are class IDs; `255` is reserved as an ignore label. See the [Ultralytics semantic segmentation guide](https://docs.ultralytics.com/tasks/semantic) and [semantic dataset format](https://docs.ultralytics.com/datasets/semantic).
+
+The existing detection converter and YOLO box baseline remain in the repository for experiment comparison. The semantic pipeline below is the recommended next experiment because it preserves the original shape and disconnected regions in VisA's masks.
+
+## 1. VisA dataset and licence
+
+The original VisA dataset contains 10,821 images across 12 object subsets, with normal/anomalous image labels and pixel-level anomaly masks. The dataset is licensed under **CC BY 4.0**; retain attribution and cite the dataset when using it. VisA is a research benchmark, not a substitute for images from the actual factory, materials, camera, and lighting where ForgeGuard will be used.
 
 - Dataset description and download: [Amazon Science SPot-the-Difference / VisA](https://github.com/amazon-science/spot-diff)
 - Public dataset mirror and licence metadata: [AWS Open Data – VisA](https://registry.opendata.aws/visa/)
 - Original data archive: [VisA_20220922.tar](https://amazon-visual-anomaly.s3.us-west-2.amazonaws.com/VisA_20220922.tar)
 
-VisA has 12 object subsets (including four PCB subsets, capsules, candles, macaroni types, cashew, chewing gum, fryum, and pipe fryum). It includes surface flaws such as scratches, dents, colour spots and cracks, as well as structural anomalies such as misplacement and missing parts. It does not cover every industrial component family, so add representative factory images before drawing conclusions about metal, automotive or plastic production.
+VisA has 12 object subsets (including four PCB subsets, capsules, candles, macaroni types, cashew, chewing gum, fryum, and pipe fryum). It includes surface flaws and structural anomalies, but it does not cover every industrial component family. Add representative factory images before drawing conclusions about metal, automotive, plastic, or other production components.
 
-## 1. Download and prepare VisA
+## 2. Download and extract VisA
 
-From the repository root, clone the official dataset utilities and download the VisA archive:
+From the repository root:
 
 ```bash
-git clone https://github.com/amazon-science/spot-diff.git /tmp/spot-diff
+git clone --depth 1 https://github.com/amazon-science/spot-diff.git /tmp/spot-diff
 mkdir -p api/datasets/VisA
-curl -L "https://amazon-visual-anomaly.s3.us-west-2.amazonaws.com/VisA_20220922.tar" -o /tmp/VisA_20220922.tar
+curl -L --fail --retry 3 \
+  "https://amazon-visual-anomaly.s3.us-west-2.amazonaws.com/VisA_20220922.tar" \
+  -o /tmp/VisA_20220922.tar
 tar -xf /tmp/VisA_20220922.tar -C api/datasets/VisA
 ```
 
-Copy the official high-shot split file into the dataset folder:
+Copy the official high-shot split file:
 
 ```bash
 mkdir -p api/datasets/VisA/split_csv
 cp /tmp/spot-diff/split_csv/2cls_highshot.csv api/datasets/VisA/split_csv/
 ```
 
-Then convert the image/mask annotations to the one-class YOLO format used by ForgeGuard:
+The converter expects the extracted VisA object folders (for example, `candle/`, `capsules/`, and `pcb1/`) under `api/datasets/VisA`.
+
+## 3. Convert VisA to semantic PNG masks
+
+Run the new semantic converter:
 
 ```bash
-python api/datasets/prepare_visa_yolo.py \
+python api/datasets/prepare_visa_semantic.py \
   --visa-root api/datasets/VisA \
   --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
-  --output api/datasets/forgeguard-data
+  --output api/datasets/forgeguard-semantic-data
 ```
 
-The converter preserves the official test split. It creates a validation split from the official training rows by category and normal/anomaly label. It converts each anomalous pixel mask to one enclosing bounding box. Review the generated images and labels before training; a single enclosing box is a simple localization baseline and can merge multiple separate defect regions.
+The converter:
 
-## 2. Initial model label
+- preserves the official test split;
+- creates a stratified validation split from official training rows, grouped by object category and normal/anomaly label;
+- copies the source images without recompressing them;
+- creates one single-channel PNG mask per image;
+- writes mask pixel value `0` for background and `1` for the defect region;
+- creates all-zero masks for normal images; and
+- writes a `manifest.csv` linking each generated image to its original VisA image, source mask, category, and split.
 
-The first model has one detection class:
-
-| Class ID | Label | Meaning |
-|---:|---|---|
-| 0 | defect_region | A visible anomalous region, not a specific defect taxonomy |
-
-The component profile (general, metal, machined, automotive, electronic/PCB, or plastic) is sent to the API as metadata. It does not select a separate model. The initial detector is trained on a mixed set of component/object categories. More detailed classes such as scratch, crack and dent can be added after the one-class baseline is working and an appropriate set of labelled bounding boxes is available.
-
-## 3. Expected YOLO folder structure
-
-The conversion script creates:
+Expected folder structure:
 
 ```text
-forgeguard-data/
+forgeguard-semantic-data/
 ├── images/
 │   ├── train/
 │   ├── val/
 │   └── test/
-└── labels/
-    ├── train/
-    ├── val/
-    └── test/
+├── masks/
+│   ├── train/
+│   ├── val/
+│   └── test/
+└── manifest.csv
 ```
 
-Each image has a matching YOLO text file with the same base filename. Each row is:
+The image and mask must have identical filename stems and dimensions. Masks are saved as lossless single-channel PNG files.
 
-```text
-class_id x_center y_center width height
-```
+## 4. Audit the semantic dataset
 
-Coordinates are normalized to image width/height (0 to 1). Class IDs are zero-based. Normal images get empty label files.
-
-## 4. Add target factory images
-
-Before using ForgeGuard for actual component inspection, collect normal and defective images from the intended component families using the intended camera, mounting distance, lighting and production environment. Add examples for each selected UI profile:
-
-- General manufactured components
-- Metal components
-- Machined parts
-- Automotive components
-- Electronic assemblies and PCBs
-- Plastic moulded components
-
-Keep part-level or production-batch-level groups separate between train, validation and test to reduce leakage. Add defect masks/bounding boxes with consistent labelling. The validation and test sets should include unseen physical parts and camera conditions.
-
-## 5. Visual annotation review
-
-Before relying on a few sampled images, quantify all source anomaly masks using the coverage audit:
+Run:
 
 ```bash
-python api/datasets/analyze_visa_masks.py \
-  --visa-root api/datasets/VisA \
-  --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
-  --source-split all \
-  --report runs/forgeguard/mask-audit.csv
+python api/datasets/audit_visa_semantic.py \
+  --dataset api/datasets/forgeguard-semantic-data
 ```
 
-The report measures mask pixels divided by the area of the single enclosing box, the fraction of the full image covered by the box, and the number of disconnected mask regions. A low mask-fill ratio or multiple separated regions indicates that one box may contain too much normal background; consider a segmentation model or multiple boxes rather than assuming a single box is adequate. Review the per-category and overall statistics, plus flagged examples. The thresholds are review flags, not automatic pass/fail criteria.
+The audit verifies that every manifest row has an image/mask pair, image and mask dimensions match, masks are grayscale, and only class IDs 0 and 1 are present. It also flags anomalous rows with empty masks and normal rows containing defect pixels.
 
-First compare the original image, original pixel-level mask, and the enclosing box derived by ForgeGuard:
+Do not begin training if the audit reports missing pairs, unexpected class IDs, dimension mismatches, empty anomalous masks, or non-empty normal masks. Investigate the manifest/source files first.
 
-```bash
-python api/datasets/preview_visa_masks.py \
-  --visa-root api/datasets/VisA \
-  --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
-  --source-split train \
-  --output runs/forgeguard/visa-mask-review.jpg
-```
+## 5. Visually inspect the masks
 
-Open `runs/forgeguard/visa-mask-review.jpg`. The yellow overlay is the original VisA pixel-level anomaly mask. The red inner rectangle is the single enclosing box used by the YOLO converter. Normal examples should have no mask. Confirm that the red box encloses the yellow pixels and note when it also includes excessive normal background. One enclosing box can be a poor representation when a mask contains multiple disconnected defect regions.
-
-Then review the converted image/label pairs:
+Create a contact sheet:
 
 ```bash
-python api/datasets/preview_yolo_labels.py \
-  --dataset api/datasets/forgeguard-data \
+python api/datasets/preview_visa_semantic.py \
+  --dataset api/datasets/forgeguard-semantic-data \
   --split train \
-  --output runs/forgeguard/annotation-review.jpg
+  --output runs/forgeguard-semantic/semantic-mask-review.jpg
 ```
 
-The contact-sheet tile borders are neutral grey layout frames, not defect annotations. Yellow pixels show the source anomaly mask; only the smaller inner red rectangle is the YOLO enclosing box.
+Open the contact sheet:
 
-The converter clamps normalized box centers to keep pixel-derived boxes inside image boundaries and writes ten decimal places to avoid tiny out-of-range edges caused by rounding.
+```bash
+open runs/forgeguard-semantic/semantic-mask-review.jpg
+```
 
-## 6. Evaluation
+The red overlay is the exact binary anomaly mask. Normal examples should have no red overlay. Inspect small defects and disconnected regions at full resolution as well as in the contact sheet.
 
-Before setting operational thresholds:
+## 6. Train the YOLO26 semantic model
 
-1. Confirm the dataset licence and attribution requirements.
-2. Review converted bounding boxes visually.
-3. Check image, mask and label counts per category and split.
-4. Evaluate precision, recall, mAP, confusion cases and false negatives on a held-out test set.
-5. Report results per component profile as well as overall.
-6. Test on images from a different source or real camera conditions.
-7. Calibrate the detection/reject thresholds using validation data, not the test set.
+Install dependencies from the repository root:
 
-The API's current thresholds are starter defaults only. A no-detection output is not proof that a component is defect-free. A quality inspector must confirm production disposition.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r api/requirements.txt
+```
+
+The first run should be a small M1 smoke test, not a long training job:
+
+```bash
+python api/train_semantic.py \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --epochs 2 \
+  --imgsz 512 \
+  --batch 2 \
+  --device mps \
+  --workers 0 \
+  --name visa-semantic-smoke
+```
+
+If the smoke test completes and validation metrics are produced, review the saved plots and masks. Then run a longer experiment:
+
+```bash
+python api/train_semantic.py \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --epochs 50 \
+  --imgsz 512 \
+  --batch 2 \
+  --device mps \
+  --workers 0 \
+  --name visa-semantic-baseline
+```
+
+The training script defaults to `yolo26n-sem-ade20k.pt`, a small YOLO26 semantic segmentation checkpoint pretrained on ADE20K. You can override it with `--weights yolo26n-sem.pt`. Ultralytics downloads model weights on first use. The converter output and the dataset YAML use two pixel classes: background and defect region.
+
+## 7. Evaluate the held-out test split
+
+Do not use the test split to choose epochs or tune thresholds. Once a model has been selected using validation results, evaluate the frozen checkpoint once on the held-out test split:
+
+```bash
+python api/evaluate_semantic.py \
+  --model runs/forgeguard-semantic/visa-semantic-baseline/weights/best.pt \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --imgsz 512 \
+  --batch 2 \
+  --device mps
+```
+
+Review mean IoU, pixel accuracy, per-class performance where available, false-positive areas, and missed defect pixels. Pixel accuracy alone can be misleading when background pixels dominate. Compare image-level anomaly ranking and pixel-level overlap, and report results separately for each VisA object subset if possible.
+
+After model selection and review, install the checkpoint for the local API:
+
+```bash
+cp runs/forgeguard-semantic/visa-semantic-baseline/weights/best.pt models/forgeguard-semantic-best.pt
+```
+
+## 8. Run the API and connect the Vision QC page
+
+From the repository root:
+
+```bash
+uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8000 --reload
+```
+
+Health endpoint: `http://127.0.0.1:8000/api/v1/health`  
+Interactive API docs: `http://127.0.0.1:8000/docs`
+
+The API loads `models/forgeguard-semantic-best.pt` by default and expects a semantic checkpoint. It returns a single-channel PNG mask encoded in the response, connected anomaly regions, anomaly pixel count, and total image coverage. The frontend overlays the pixel mask on the captured image.
+
+For a local webcam test, serve the frontend from a second terminal:
+
+```bash
+python3 -m http.server 5500 --directory docs
+```
+
+Open `http://localhost:5500/vision-inspection.html`, set the endpoint to `http://127.0.0.1:8000`, and select **Check service**.
+
+## 9. Decision thresholds and safety
+
+PASS/REJECT area thresholds are intentionally **not configured by default**. Without thresholds, the API returns `REVIEW` even when the predicted anomaly mask is empty. This avoids interpreting a model's no-defect output as a guarantee that a part is defect-free.
+
+Only after representative validation should you set both environment variables:
+
+- `FORGEGUARD_PASS_MAX_ANOMALY_FRACTION`
+- `FORGEGUARD_REJECT_MIN_ANOMALY_FRACTION`
+
+They are fractions from 0 to 1, not percentages. Choose them using the validation set, review false positives and false negatives, and confirm the policy with a quality inspector. Do not tune on the held-out test split. Model output remains advisory and must not be used as the sole production acceptance or safety control.
+
+## 10. Target factory data
+
+VisA contains consumer objects and electronic assemblies, not all component families in ForgeGuard's UI. Before deployment, collect normal and defective images from the intended metal, machined, automotive, electronic, and plastic components using the actual camera, fixtures, lighting, and production environment. Label pixel masks consistently and keep physical parts or production batches separated between training, validation, and test.
+
+## 11. Previous detection baseline
+
+The earlier box-based experiment is retained for comparison:
+
+- `api/datasets/prepare_visa_yolo.py`
+- `api/datasets/forgeguard.yaml`
+- `api/train.py`
+- `api/datasets/analyze_visa_masks.py`
+
+It collapses each anomaly mask into one enclosing rectangle and therefore cannot preserve separate mask regions or exact defect boundaries. Use it as a historical baseline, not the recommended next model.
