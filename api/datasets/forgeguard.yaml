@@ -1,0 +1,17 @@
+# ForgeGuard multi-category manufacturing defect detector.
+# Keep component types mixed across train/val/test so the model learns defects
+# across different product profiles rather than memorizing one component.
+path: ./forgeguard-data
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: scratch
+  1: crack
+  2: dent
+  3: corrosion
+  4: deformation
+  5: missing_component
+  6: surface_contamination
+  7: misalignment
