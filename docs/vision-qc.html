@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06131e">
+  <meta name="description" content="ForgeGuard Vision QC — a browser-based manufacturing visual inspection workspace with camera capture, image review, and defect triage controls.">
+  <title>Vision QC | ForgeGuard</title>
+  <link rel="stylesheet" href="/forgeguard-manufacturing-defect-portal/styles.css?v=3.0.0">
+  <script defer src="/forgeguard-manufacturing-defect-portal/app.js?v=4.0.0"></script>
+</head>
+<body class="page--vision-qc">
+  <a class="vision-skip" href="#vision-main">Skip to inspection workspace</a>
+
+  <header class="vision-topbar">
+    <a class="vision-brand" href="index.html" aria-label="ForgeGuard project home">
+      <span class="vision-brand-mark" aria-hidden="true">F</span>
+      <span><strong>FORGEGUARD</strong><small>VISION QUALITY CONTROL</small></span>
+    </a>
+
+    <div class="vision-topbar-center">
+      <span class="topbar-live-dot" aria-hidden="true"></span>
+      <span>INSPECTION WORKSPACE</span>
+      <span class="topbar-divider">/</span>
+      <span class="topbar-demo-label">DEMO MODE</span>
+    </div>
+
+    <div class="vision-topbar-actions">
+      <label class="sr-only" for="vision-line">Production line</label>
+      <select id="vision-line" class="vision-line-select">
+        <option value="Line 3 · Station 3B">Line 3 · Station 3B</option>
+        <option value="Line 1 · Station 1A">Line 1 · Station 1A</option>
+        <option value="Line 2 · Station 2C">Line 2 · Station 2C</option>
+      </select>
+      <button class="vision-button vision-button--ghost" type="button" data-open-calibration>
+        <span aria-hidden="true">◎</span> Calibrate
+      </button>
+      <a class="vision-exit-link" href="dashboard.html">Exit workspace</a>
+    </div>
+  </header>
+
+  <div class="vision-shell">
+    <aside class="vision-sidebar" aria-label="Vision workspace navigation">
+      <div class="vision-sidebar-scroll">
+        <p class="vision-sidebar-label">WORKSPACE</p>
+        <nav>
+          <a href="dashboard.html"><span aria-hidden="true">⌂</span> Overview</a>
+          <a href="#predictive-health" data-placeholder-link><span aria-hidden="true">⌁</span> Predictive health <em>SOON</em></a>
+          <a href="vision-qc.html" aria-current="page"><span aria-hidden="true">◉</span> Vision QC</a>
+          <a href="#oee-dashboard" data-placeholder-link><span aria-hidden="true">▥</span> OEE dashboard <em>SOON</em></a>
+          <a href="defect-reports.html"><span aria-hidden="true">▤</span> Work orders</a>
+        </nav>
+
+        <p class="vision-sidebar-label vision-sidebar-label--spaced">MANAGEMENT</p>
+        <nav>
+          <a href="index.html"><span aria-hidden="true">▣</span> Assets</a>
+          <a href="#alerts" data-placeholder-link><span aria-hidden="true">♧</span> Alerts <b class="alert-count">12</b></a>
+          <a href="defect-reports.html"><span aria-hidden="true">▧</span> Reports</a>
+          <a href="#" data-open-calibration><span aria-hidden="true">⚙</span> Settings</a>
+        </nav>
+      </div>
+
+      <div class="vision-station-card">
+        <div class="station-indicator"><i></i> <strong id="sidebar-line-name">Line 3</strong><span>RUNNING</span></div>
+        <div class="station-indicator"><i></i> <strong id="sidebar-station-name">Station 3B</strong><span>CONNECTED</span></div>
+        <div class="station-camera-art" aria-hidden="true">
+          <div class="station-camera-beam"></div>
+          <div class="station-camera-head"></div>
+          <div class="station-conveyor"></div>
+        </div>
+        <small>LOCAL INSPECTION CONSOLE</small>
+      </div>
+
+      <div class="vision-sidebar-footer">
+        <span class="status-led status-led--amber"></span>
+        <span>AI model not connected</span>
+      </div>
+    </aside>
+
+    <main id="vision-main" class="vision-main">
+      <section class="vision-page-heading">
+        <div>
+          <p class="vision-eyebrow">MANUFACTURING INTELLIGENCE <span>/</span> VISION QC</p>
+          <h1>Vision Quality Inspection</h1>
+          <p>Inspect component images, mark observed defects, and record quality decisions.</p>
+        </div>
+        <div class="vision-heading-status">
+          <span class="demo-status-pill"><i></i> Browser demo</span>
+          <small>Session-based inspection</small>
+        </div>
+      </section>
+
+      <section class="vision-metrics" aria-label="Inspection summary metrics">
+        <article class="vision-metric-card vision-metric-card--pass">
+          <div class="vision-metric-heading"><span>PASS</span><span aria-hidden="true">✓</span></div>
+          <strong id="metric-pass">2,148</strong>
+          <small>Sample accepted parts</small>
+        </article>
+        <article class="vision-metric-card vision-metric-card--review">
+          <div class="vision-metric-heading"><span>REVIEW</span><span aria-hidden="true">◷</span></div>
+          <strong id="metric-review">28</strong>
+          <small>Awaiting inspector decision</small>
+        </article>
+        <article class="vision-metric-card vision-metric-card--reject">
+          <div class="vision-metric-heading"><span>REJECT</span><span aria-hidden="true">×</span></div>
+          <strong id="metric-reject">14</strong>
+          <small>Sample rejected parts</small>
+        </article>
+        <article class="vision-metric-card vision-metric-card--rate">
+          <div class="vision-metric-heading"><span>DEMO THROUGHPUT</span><span aria-hidden="true">⌁</span></div>
+          <strong>120 <small>parts/min</small></strong>
+          <small>Illustrative reference value</small>
+        </article>
+        <article class="vision-metric-card vision-metric-card--confidence">
+          <div class="vision-metric-heading"><span>MODEL CONFIDENCE</span><span aria-hidden="true">◎</span></div>
+          <strong>—</strong>
+          <small>Model service not connected</small>
+        </article>
+      </section>
+
+      <div class="vision-workspace-grid">
+        <div class="vision-primary-column">
+          <section class="vision-panel live-inspection-panel" aria-labelledby="live-inspection-title">
+            <div class="vision-panel-heading vision-panel-heading--live">
+              <div>
+                <div class="vision-panel-title-row">
+                  <h2 id="live-inspection-title">Live inspection</h2>
+                  <span class="live-feed-badge"><i></i> <span id="feed-state">Sample feed</span></span>
+                </div>
+                <p id="active-frame-description">Sample component · Annotated inspection preview</p>
+              </div>
+              <div class="live-panel-actions">
+                <button class="icon-control" type="button" data-toggle-camera title="Start or stop camera" aria-label="Start camera">◉</button>
+                <button class="icon-control" type="button" data-capture-frame title="Capture camera frame" aria-label="Capture frame" disabled>◎</button>
+                <button class="icon-control" type="button" data-fullscreen title="Toggle inspection fullscreen" aria-label="Toggle fullscreen">⛶</button>
+              </div>
+            </div>
+
+            <div class="inspection-toolbar">
+              <label class="vision-upload-button" for="vision-image-upload"><span aria-hidden="true">↑</span> Upload image</label>
+              <input class="sr-only" id="vision-image-upload" type="file" accept="image/png,image/jpeg,image/webp">
+              <button class="vision-tool-button" type="button" data-toggle-marker aria-pressed="false"><span aria-hidden="true">⌖</span> Mark defect</button>
+              <button class="vision-tool-button" type="button" data-next-sample><span aria-hidden="true">↻</span> Next sample</button>
+              <span class="toolbar-hint" id="marker-hint">Select an image or start camera</span>
+            </div>
+
+            <div class="inspection-viewer" id="inspection-viewer">
+              <img id="inspection-image" src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt="Illustrative machined metal component on an inspection bench">
+              <video id="inspection-video" autoplay playsinline muted hidden></video>
+              <div class="inspection-overlay-grid" aria-hidden="true"></div>
+              <div class="inspection-annotation-layer" id="annotation-layer" aria-label="Defect annotations">
+                <span class="defect-annotation defect-annotation--red" style="left:25%;top:34%;width:15%;height:20%">
+                  <b>SCRATCH</b><small>ZONE A</small>
+                </span>
+                <span class="defect-annotation defect-annotation--amber" style="left:61%;top:55%;width:13%;height:18%">
+                  <b>DENT</b><small>ZONE B</small>
+                </span>
+              </div>
+              <div class="viewer-top-left"><span class="viewer-record-id" id="viewer-record-id">SAMPLE · FG-VQ-001</span><span class="viewer-mode-pill">REFERENCE FRAME</span></div>
+              <div class="viewer-bottom-right"><span class="viewer-coordinate" id="viewer-coordinate">LINE 3 / STATION 3B</span></div>
+              <div class="viewer-marking-overlay" id="viewer-marking-overlay" hidden>Click image to place a defect marker</div>
+            </div>
+
+            <div class="inspection-filmstrip" id="inspection-filmstrip" aria-label="Sample inspection frames">
+              <button class="filmstrip-item is-active" type="button" data-sample-index="0" aria-pressed="true">
+                <span class="filmstrip-preview filmstrip-preview--one"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></span>
+                <span class="filmstrip-meta"><b>FRAME 001</b><small class="mini-state mini-state--review">REVIEW</small></span>
+              </button>
+              <button class="filmstrip-item" type="button" data-sample-index="1" aria-pressed="false">
+                <span class="filmstrip-preview filmstrip-preview--two"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></span>
+                <span class="filmstrip-meta"><b>FRAME 002</b><small class="mini-state mini-state--pass">PASS</small></span>
+              </button>
+              <button class="filmstrip-item" type="button" data-sample-index="2" aria-pressed="false">
+                <span class="filmstrip-preview filmstrip-preview--three"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></span>
+                <span class="filmstrip-meta"><b>FRAME 003</b><small class="mini-state mini-state--reject">REJECT</small></span>
+              </button>
+              <button class="filmstrip-item" type="button" data-sample-index="3" aria-pressed="false">
+                <span class="filmstrip-preview filmstrip-preview--four"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></span>
+                <span class="filmstrip-meta"><b>FRAME 004</b><small class="mini-state mini-state--pass">PASS</small></span>
+              </button>
+              <button class="filmstrip-item" type="button" data-sample-index="4" aria-pressed="false">
+                <span class="filmstrip-preview filmstrip-preview--five"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></span>
+                <span class="filmstrip-meta"><b>FRAME 005</b><small class="mini-state mini-state--review">REVIEW</small></span>
+              </button>
+            </div>
+
+            <div class="inspection-controls">
+              <div class="inspection-control-copy">
+                <strong>Inspector decision</strong>
+                <small>Record a manual outcome for the selected frame.</small>
+              </div>
+              <div class="decision-buttons" role="group" aria-label="Record inspection outcome">
+                <button class="decision-button decision-button--pass" type="button" data-decision="pass">✓ Pass</button>
+                <button class="decision-button decision-button--review" type="button" data-decision="review">◷ Review</button>
+                <button class="decision-button decision-button--reject" type="button" data-decision="reject">× Reject</button>
+              </div>
+            </div>
+            <p class="manual-decision-note" id="decision-feedback" role="status" aria-live="polite">Demo mode: decisions update this browser session only. No AI model is running.</p>
+          </section>
+
+          <div class="vision-lower-grid">
+            <section class="vision-panel breakdown-panel" aria-labelledby="breakdown-title">
+              <div class="vision-panel-heading">
+                <div><h2 id="breakdown-title">Defect breakdown</h2><p>Illustrative distribution · Today</p></div>
+                <span class="panel-mini-label">DEMO</span>
+              </div>
+              <div class="breakdown-content">
+                <div class="donut-chart" role="img" aria-label="Illustrative defect distribution: scratches 24, dents 18, cracks 9, other 6">
+                  <div><strong id="donut-total">57</strong><small>DEFECTS</small></div>
+                </div>
+                <ul class="donut-legend">
+                  <li><i class="legend-red"></i><span>Scratches</span><b>24</b></li>
+                  <li><i class="legend-amber"></i><span>Dents</span><b>18</b></li>
+                  <li><i class="legend-blue"></i><span>Cracks</span><b>9</b></li>
+                  <li><i class="legend-gray"></i><span>Other</span><b>6</b></li>
+                </ul>
+              </div>
+            </section>
+
+            <section class="vision-panel trend-panel" aria-labelledby="trend-title">
+              <div class="vision-panel-heading">
+                <div><h2 id="trend-title">Inspection activity</h2><p>Illustrative events over time</p></div>
+                <span class="panel-mini-label">TODAY</span>
+              </div>
+              <div class="trend-legend"><span><i class="trend-red"></i>Rejects</span><span><i class="trend-amber"></i>Reviews</span></div>
+              <svg class="trend-chart" viewBox="0 0 480 150" role="img" aria-label="Illustrative trend showing reject and review activity during the day">
+                <defs><linearGradient id="rejectArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ef555d" stop-opacity=".22"/><stop offset="1" stop-color="#ef555d" stop-opacity="0"/></linearGradient></defs>
+                <g class="chart-grid-lines"><path d="M36 20H465M36 55H465M36 90H465M36 125H465"/></g>
+                <g class="chart-axis-labels"><text x="4" y="23">30</text><text x="4" y="58">20</text><text x="4" y="93">10</text><text x="15" y="128">0</text></g>
+                <path class="reject-area" d="M36 96 L90 88 L144 94 L198 70 L252 78 L306 56 L360 67 L414 43 L465 18 L465 125 L36 125Z"/>
+                <path class="reject-line" d="M36 96 L90 88 L144 94 L198 70 L252 78 L306 56 L360 67 L414 43 L465 18"/>
+                <path class="review-line" d="M36 112 L90 105 L144 108 L198 96 L252 91 L306 98 L360 82 L414 88 L465 73"/>
+                <g class="chart-x-labels"><text x="36" y="145">08:00</text><text x="140" y="145">10:00</text><text x="245" y="145">12:00</text><text x="350" y="145">14:00</text><text x="445" y="145">16:00</text></g>
+              </svg>
+            </section>
+          </div>
+        </div>
+
+        <aside class="vision-secondary-column">
+          <section class="vision-panel recent-defects-panel" aria-labelledby="recent-defects-title">
+            <div class="vision-panel-heading vision-panel-heading--row">
+              <div><h2 id="recent-defects-title">Recent defects</h2><p>Sample inspection events</p></div>
+              <a href="defect-reports.html">View all <span aria-hidden="true">→</span></a>
+            </div>
+            <div class="recent-defect-list" id="recent-defect-list">
+              <article class="recent-defect-item" data-defect-item>
+                <div class="recent-defect-thumb recent-defect-thumb--red"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></div>
+                <div class="recent-defect-copy"><strong>Surface scratch <span>Zone A</span></strong><small>14:08:42 · Part #PRT-20418</small><b class="defect-confidence defect-confidence--red">Sample record · 98% reference</b></div>
+                <span class="defect-status defect-status--reject">REJECT</span>
+              </article>
+              <article class="recent-defect-item" data-defect-item>
+                <div class="recent-defect-thumb recent-defect-thumb--amber"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></div>
+                <div class="recent-defect-copy"><strong>Edge dent <span>Zone B</span></strong><small>14:07:21 · Part #PRT-20417</small><b class="defect-confidence defect-confidence--amber">Sample record · 94% reference</b></div>
+                <span class="defect-status defect-status--review">REVIEW</span>
+              </article>
+              <article class="recent-defect-item" data-defect-item>
+                <div class="recent-defect-thumb recent-defect-thumb--red"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></div>
+                <div class="recent-defect-copy"><strong>Assembly gap <span>Zone C</span></strong><small>14:05:11 · Part #PRT-20416</small><b class="defect-confidence defect-confidence--red">Sample record · 96% reference</b></div>
+                <span class="defect-status defect-status--reject">REJECT</span>
+              </article>
+              <article class="recent-defect-item" data-defect-item>
+                <div class="recent-defect-thumb recent-defect-thumb--amber"><img src="/forgeguard-manufacturing-defect-portal/inspection-part.svg" alt=""></div>
+                <div class="recent-defect-copy"><strong>Surface scratch <span>Zone D</span></strong><small>14:03:55 · Part #PRT-20415</small><b class="defect-confidence defect-confidence--amber">Sample record · 93% reference</b></div>
+                <span class="defect-status defect-status--review">REVIEW</span>
+              </article>
+            </div>
+            <p class="sample-data-caption">Reference entries are fictional sample records.</p>
+          </section>
+
+          <section class="vision-panel model-panel" aria-labelledby="model-panel-title">
+            <div class="vision-panel-heading vision-panel-heading--row">
+              <div><h2 id="model-panel-title">Model performance</h2><p>Inference service connection</p></div>
+              <span class="model-offline-label"><i></i> OFFLINE</span>
+            </div>
+            <div class="model-offline-card">
+              <span class="model-offline-icon" aria-hidden="true">◇</span>
+              <div><strong>AI model not connected</strong><small>Performance metrics will appear after model integration.</small></div>
+            </div>
+            <div class="model-metric-list">
+              <div><span>Precision</span><strong>—</strong><small>Not measured</small></div>
+              <div><span>Recall</span><strong>—</strong><small>Not measured</small></div>
+              <div><span>F1 score</span><strong>—</strong><small>Not measured</small></div>
+            </div>
+            <a class="model-roadmap-link" href="PROJECT_BLUEPRINT.md">View AI integration roadmap <span aria-hidden="true">→</span></a>
+          </section>
+
+          <section class="vision-panel inspection-tools-panel" aria-labelledby="tools-title">
+            <div class="vision-panel-heading"><div><h2 id="tools-title">Inspection tools</h2><p>Manual annotation controls</p></div></div>
+            <label for="defect-type">Defect type</label>
+            <select id="defect-type">
+              <option value="Surface scratch">Surface scratch</option>
+              <option value="Dent">Dent</option>
+              <option value="Crack">Crack</option>
+              <option value="Assembly gap">Assembly gap</option>
+              <option value="Contamination">Contamination</option>
+              <option value="Other / uncertain">Other / uncertain</option>
+            </select>
+            <label for="defect-zone">Inspection zone</label>
+            <select id="defect-zone">
+              <option value="Zone A">Zone A</option>
+              <option value="Zone B">Zone B</option>
+              <option value="Zone C">Zone C</option>
+              <option value="Zone D">Zone D</option>
+            </select>
+            <p class="inspection-tool-hint">Choose a defect type, select <strong>Mark defect</strong>, then click the image to add an annotation.</p>
+            <button class="clear-markers-button" type="button" data-clear-markers>Clear annotations</button>
+          </section>
+        </aside>
+      </div>
+
+      <footer class="vision-main-footer">
+        <span>FORGEGUARD VISION QC <i>·</i> BROWSER PROTOTYPE</span>
+        <span>Manual inspection controls <i>·</i> No AI inference active</span>
+      </footer>
+    </main>
+  </div>
+
+  <dialog class="calibration-dialog" id="calibration-dialog" aria-labelledby="calibration-title">
+    <form method="dialog" id="calibration-form">
+      <div class="calibration-dialog-heading">
+        <div><p class="vision-eyebrow">STATION CONFIGURATION</p><h2 id="calibration-title">Inspection calibration</h2></div>
+        <button class="calibration-close" type="submit" value="cancel" aria-label="Close calibration">×</button>
+      </div>
+      <p class="calibration-dialog-copy">Set the station reference values for this browser session. These values are not sent to a machine controller.</p>
+      <label for="calibration-line">Production line</label>
+      <select id="calibration-line">
+        <option>Line 3</option><option>Line 1</option><option>Line 2</option>
+      </select>
+      <label for="calibration-station">Station</label>
+      <select id="calibration-station">
+        <option>Station 3B</option><option>Station 1A</option><option>Station 2C</option>
+      </select>
+      <label for="calibration-scale">Reference scale (pixels per mm)</label>
+      <input id="calibration-scale" type="number" min="0.1" max="10000" step="0.1" value="12.5">
+      <div class="calibration-dialog-actions">
+        <button class="vision-button vision-button--ghost" type="submit" value="cancel">Cancel</button>
+        <button class="vision-button vision-button--primary" type="button" data-save-calibration>Apply settings</button>
+      </div>
+      <p class="calibration-feedback" id="calibration-feedback" role="status" aria-live="polite"></p>
+    </form>
+  </dialog>
+
+  <canvas id="vision-capture-canvas" hidden></canvas>
+  <div class="vision-toast" id="vision-toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
