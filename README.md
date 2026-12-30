@@ -4,10 +4,10 @@
 
 [![HTML5](https://img.shields.io/badge/HTML5-semantic%20markup-E34F26?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
 [![GitHub Pages](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-222222?logo=githubpages)](https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/)
-[![Project Stage](https://img.shields.io/badge/Stage-Phase%203%20Interactive%20Prototype-0f766e)](PROJECT_BLUEPRINT.md)
+[![Project Stage](https://img.shields.io/badge/Stage-Phase%204%20Vision%20Inspection%20Scaffold-0f766e)](PROJECT_BLUEPRINT.md)
 [![Repository](https://img.shields.io/badge/Repository-Public-181717?logo=github)](https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal)
 
-**ForgeGuard** is a portfolio project exploring how a centralized web application can help manufacturing teams capture product defects, organize inspection evidence, and track quality-review workflows. AI-assisted image classification is part of the proposed roadmap; it is not implemented in the current release.
+**ForgeGuard** is a portfolio project for multi-category manufacturing quality inspection. Its frontend now includes a camera-based Vision QC workspace, and the repository contains a FastAPI inference scaffold plus a YOLO training pipeline. A trained ForgeGuard model and labelled dataset are not included yet, so real defect predictions are not active.
 
 <p align="center">
   <a href="https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/"><strong>Open the live prototype →</strong></a>
@@ -21,7 +21,7 @@ Manufacturing defects need consistent reporting and traceable follow-up. When ob
 
 ForgeGuard is designed around a structured reporting workflow. An operator records a defect with product and production details, a quality inspector reviews the evidence, and a quality team tracks corrective action through resolution.
 
-The current release includes the **HTML foundation (Phase 1)**, **CSS design system (Phase 2)**, and the first **vanilla JavaScript interaction layer (Phase 3, in progress)**. The frontend supports local report filtering, dashboard table search, chart count/share toggles, a responsive workspace menu, client-side image previews and checks, password matching, and demo-only form feedback. Data persistence, real authentication, backend APIs, and AI inference remain planned.
+The current release includes the **HTML foundation (Phase 1)**, **CSS design system (Phase 2)**, **vanilla JavaScript interactions (Phase 3)**, and the initial **Vision Inspection / FastAPI scaffold (Phase 4, in progress)**. The Vision QC page can request webcam access, capture frames, upload inspection images, submit single frames or periodic live-scan snapshots to the API, and display model bounding boxes and verdicts when a trained checkpoint is configured.
 
 ## Current release: what works today
 
@@ -33,11 +33,12 @@ The current release includes the **HTML foundation (Phase 1)**, **CSS design sys
 | Employee sign-in and registration | Native validation and demo feedback; no authentication or account creation |
 | Defect submission | Native validation, local image previews, and browser-side file checks; no upload or data persistence |
 | Quality dashboard | Responsive quality-operations workspace with illustrative KPIs, count/share chart modes, recent-report search, and AI readiness status |
+| Vision inspection | Webcam capture, image upload, guarded periodic frame scanning, multi-category profile selection, and API result display; requires a trained model checkpoint |
 | Defect reports | Client-side search and status/severity filters against five fictional sample rows; no backend query |
-| AI image inspection | Planned; no model or inference endpoint is connected |
-| Backend and database | Planned; no API or database is connected |
+| AI image inspection | FastAPI inference endpoint and YOLO training scaffold are committed; no trained ForgeGuard weights or labelled dataset are included, so inference returns model-unavailable until a checkpoint is installed |
+| Backend and database | FastAPI vision service scaffold is implemented; Spring Boot business APIs, MySQL persistence, authentication, and stored inspection history remain planned |
 
-> **Prototype notice:** This is a static HTML/CSS/JavaScript prototype. Browser interactions run locally only. Forms do not submit records, images are not uploaded, authentication is inactive, sample metrics are illustrative, and AI predictions are not available. Do not enter real employee, customer, or confidential factory information.
+> **Prototype notice:** The portal forms and dashboard still use fictional data. The Vision QC page can capture and send images to a separately run local API, but the repository does not contain trained model weights or a labelled dataset. Until a validated checkpoint is installed, the API will not issue defect predictions. Inspection history is session-only; no image or record is saved to a database. Do not use this prototype for production acceptance decisions or confidential factory data.
 
 ## Pages included
 
@@ -47,12 +48,13 @@ The published website is served from the repository's `docs/` directory.
 |---|---|---|
 | Home | [index.html](docs/index.html) | Introduces ForgeGuard and the proposed workflow |
 | Dashboard | [dashboard.html](docs/dashboard.html) | Shows illustrative quality metrics and recent reports |
+| Vision inspection | [vision-inspection.html](docs/vision-inspection.html) | Camera-based multi-category inspection workspace, frame capture, live scan control, and AI result panel |
 | Report a defect | [report-defect.html](docs/report-defect.html) | Defines the structured defect-report form |
 | Defect reports | [defect-reports.html](docs/defect-reports.html) | Shows the report-list and filter layout |
 | Sign in | [login.html](docs/login.html) | Defines the employee sign-in form |
 | Registration | [register.html](docs/register.html) | Defines the employee registration form |
 | Shared stylesheet | [styles.css](docs/styles.css) | Provides the industrial theme, responsive layouts, and reusable component styling |
-| JavaScript | [app.js](docs/app.js) | Adds report filters, dashboard table search, chart count/share toggles, mobile workspace navigation, image previews, password matching, and demo form feedback |
+| JavaScript | [app.js](docs/app.js) | Adds portal interactions, webcam access, snapshot capture, upload handling, API requests, bounding-box overlays, and session inspection history |
 
 ## Proposed workflow
 
@@ -89,12 +91,12 @@ The browser will communicate with the Spring Boot API. The backend will handle a
 | Browser interactions | Vanilla JavaScript | **Phase 3 in progress** |
 | Core application API | Java, Spring Boot | Planned |
 | Data persistence | MySQL | Planned |
-| AI inference API | Python, FastAPI | Planned |
-| Image classification | PyTorch or a suitable ML framework | To be selected and evaluated |
+| AI inference API | Python, FastAPI | **Implemented as a local service scaffold; requires trained weights** |
+| Vision model | Ultralytics YOLO26 detection model | Training pipeline scaffolded; no ForgeGuard checkpoint trained yet |
 | Static hosting | GitHub Pages | **Configured** |
 | Version control | Git and GitHub | In use |
 
-The stack is intentionally phased. The project includes the HTML structure, shared CSS design system, and initial browser-side JavaScript interactions. Spring Boot, MySQL, persistent storage, real authentication, and AI inference are still planned.
+The stack is intentionally phased. The frontend and browser interactions are implemented, and a local FastAPI / YOLO training-inference scaffold is now present. Spring Boot, MySQL, persistent storage, authentication, dataset preparation, model training, and production validation remain incomplete.
 
 ## Run locally
 
@@ -147,13 +149,14 @@ GitHub Pages will rebuild from the configured branch and folder.
 
 - [x] **Phase 1 — HTML foundation:** semantic page structure, navigation, forms, and tables.
 - [x] **Phase 2 — CSS design system:** industrial visual theme, responsive layouts, reusable form and table styles.
-- [ ] **Phase 3 — JavaScript interactions (in progress):** local report filtering, image previews and file checks, password matching, and demo-only form feedback are implemented; backend API integration remains future work.
-- [ ] **Phase 4 — Backend:** Spring Boot APIs, authentication, authorization, and report workflow.
-- [ ] **Phase 5 — Database:** MySQL schema and persistence.
-- [ ] **Phase 6 — AI service:** dataset evaluation, model training, and controlled image-inference API.
-- [ ] **Phase 7 — Integration and release:** end-to-end testing, security review, documentation, and deployment.
+- [x] **Phase 3 — JavaScript interactions:** local report filtering, dashboard chart controls, image previews, password matching, and vision camera controls.
+- [ ] **Phase 4 — Vision API foundation (in progress):** FastAPI health and image-inference contracts plus YOLO training scaffold; install data and train a real model before predictions are enabled.
+- [ ] **Phase 5 — Core backend:** Spring Boot APIs, authentication, authorization, and report workflow.
+- [ ] **Phase 6 — Database:** MySQL schema and persistence.
+- [ ] **Phase 7 — AI model:** dataset preparation, training, held-out evaluation, threshold calibration, and checkpoint installation.
+- [ ] **Phase 8 — Integration and release:** connect Spring Boot, persistent inspection records, security review, and deployment.
 
-See [PROJECT_BLUEPRINT.md](PROJECT_BLUEPRINT.md) for the detailed requirements, proposed data model, API design, responsible AI approach, and implementation plan.
+See [PROJECT_BLUEPRINT.md](PROJECT_BLUEPRINT.md) for the detailed requirements, proposed data model, API design, responsible AI approach, vision dataset plan, and implementation roadmap.
 
 ## Engineering principles
 
