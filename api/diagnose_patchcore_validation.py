@@ -22,6 +22,8 @@ from anomalib.data.utils import TestSplitMode, ValSplitMode
 from anomalib.engine import Engine
 from anomalib.models import Patchcore
 
+from patchcore_metrics import build_patchcore_evaluator
+
 
 def to_numpy(value: Any) -> np.ndarray | None:
     if value is None:
@@ -213,6 +215,7 @@ def main() -> None:
         coreset_sampling_ratio=0.05,
         num_neighbors=9,
         precision="float32",
+        evaluator=build_patchcore_evaluator(),
     )
     # Anomalib/Lightning installs a ModelCheckpoint callback by default.
     # Keep checkpointing enabled so Engine.predict does not reject that callback.
