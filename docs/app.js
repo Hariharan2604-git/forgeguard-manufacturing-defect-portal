@@ -529,73 +529,114 @@ function initializeVisionInspection() {
     canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
   }
 
-  function formatScore(score) {
-    return (Number(score) * 100).toFixed(1) + "%";
+  function formatPercent(fraction) {
+    return (Number(fraction || 0) * 100).toFixed(2) + "%";
   }
 
-  function drawDetections(imageBitmap, detections) {
+  async function drawSemanticMask(imageBlob, payload) {
     var context = canvas.getContext("2d");
     if (!context) throw new Error("This browser cannot render the inspection canvas.");
+    if (!payload.mask_png_base64) throw new Error("The semantic API response did not include an anomaly mask.");
 
+    var imageBitmap = await createImageBitmap(imageBlob);
     canvas.width = imageBitmap.width;
     canvas.height = imageBitmap.height;
     context.drawImage(imageBitmap, 0, 0, canvas.width, canvas.height);
 
-    detections.forEach(function (detection) {
-      var box = detection.box || {};
+    var binaryBytes = Uint8Array.from(atob(payload.mask_png_base64), function (character) {
+      return character.charCodeAt(0);
+    });
+    var maskBlob = new Blob([binaryBytes], { type: "image/png" });
+    var maskBitmap = await createImageBitmap(maskBlob);
+
+    var maskCanvas = document.createElement("canvas");
+    maskCanvas.width = canvas.width;
+    maskCanvas.height = canvas.height;
+    var maskContext = maskCanvas.getContext("2d", { willReadFrequently: true });
+    maskContext.drawImage(maskBitmap, 0, 0, canvas.width, canvas.height);
+    var maskPixels = maskContext.getImageData(0, 0, canvas.width, canvas.height).data;
+
+    var overlayCanvas = document.createElement("canvas");
+    overlayCanvas.width = canvas.width;
+    overlayCanvas.height = canvas.height;
+    var overlayContext = overlayCanvas.getContext("2d");
+    var overlay = overlayContext.createImageData(canvas.width, canvas.height);
+
+    for (var pixel = 0; pixel < maskPixels.length; pixel += 4) {
+      if (maskPixels[pixel] > 0) {
+        overlay.data[pixel] = 255;
+        overlay.data[pixel + 1] = 55;
+        overlay.data[pixel + 2] = 70;
+        overlay.data[pixel + 3] = 112;
+      }
+    }
+
+    overlayContext.putImageData(overlay, 0, 0);
+    context.drawImage(overlayCanvas, 0, 0);
+
+    var regions = Array.isArray(payload.regions) ? payload.regions : [];
+    regions.forEach(function (region) {
+      var box = region.box || {};
       var x1 = Number(box.x1);
       var y1 = Number(box.y1);
       var x2 = Number(box.x2);
       var y2 = Number(box.y2);
       if (![x1, y1, x2, y2].every(Number.isFinite)) return;
 
-      var kind = detection.severity || "defect";
-      var stroke = kind === "high" ? "#ef6464" : "#e4ad4e";
-      var label = String(detection.label || "Defect") + " " + formatScore(detection.confidence || 0);
-
-      context.strokeStyle = stroke;
-      context.lineWidth = Math.max(2, canvas.width / 400);
+      context.strokeStyle = "#ffcf70";
+      context.lineWidth = Math.max(2, canvas.width / 500);
       context.strokeRect(x1, y1, Math.max(1, x2 - x1), Math.max(1, y2 - y1));
 
-      var fontSize = Math.max(12, canvas.width / 65);
+      var label = "REGION " + region.region_id + " · " + formatPercent(region.image_fraction);
+      var fontSize = Math.max(11, canvas.width / 90);
       context.font = "700 " + fontSize + "px Arial";
-      var labelWidth = context.measureText(label).width + 14;
+      var labelWidth = context.measureText(label).width + 12;
       var labelY = Math.max(fontSize + 4, y1);
-      context.fillStyle = stroke;
-      context.fillRect(x1, labelY - fontSize - 7, labelWidth, fontSize + 9);
-      context.fillStyle = "#071521";
-      context.fillText(label, x1 + 7, labelY - 2);
+      context.fillStyle = "#ffcf70";
+      context.fillRect(x1, labelY - fontSize - 6, labelWidth, fontSize + 8);
+      context.fillStyle = "#17202a";
+      context.fillText(label, x1 + 6, labelY - 2);
     });
 
+    imageBitmap.close();
+    maskBitmap.close();
     video.hidden = true;
     canvas.hidden = false;
     placeholder.hidden = true;
-    cameraResolution.textContent = canvas.width + " × " + canvas.height + " · ANALYSED FRAME";
+    cameraResolution.textContent = canvas.width + " × " + canvas.height + " · SEMANTIC MASK";
   }
 
-  function renderDetectionList(detections) {
+  function renderDetectionList(regions, anomalyFraction) {
     detectionList.replaceChildren();
-    detectionCount.textContent = String(detections.length);
-    detectionsEmpty.hidden = detections.length > 0;
+    detectionCount.textContent = String(regions.length);
+    detectionsEmpty.hidden = regions.length > 0;
 
-    detections.forEach(function (detection) {
+    if (regions.length === 0) {
+      detectionsEmpty.querySelector("strong").textContent = "No separate regions above the display filter";
+      detectionsEmpty.querySelector("p").textContent =
+        "The full pixel-level mask and total anomaly coverage remain available on the inspected frame.";
+      return;
+    }
+
+    regions.forEach(function (region) {
       var item = document.createElement("li");
       item.className = "vision-detection-item";
 
       var label = document.createElement("strong");
-      label.textContent = String(detection.label || "Unclassified defect");
+      label.textContent = "Anomaly region " + region.region_id;
 
-      var score = document.createElement("span");
-      score.textContent = formatScore(detection.confidence || 0);
+      var coverage = document.createElement("span");
+      coverage.textContent = formatPercent(region.image_fraction);
 
+      var box = region.box || {};
       var detail = document.createElement("small");
-      var box = detection.box || {};
-      detail.textContent = "Location: [" +
-        [box.x1, box.y1, box.x2, box.y2].map(function (v) {
-          return Number.isFinite(Number(v)) ? Math.round(Number(v)) : "—";
+      detail.textContent =
+        Number(region.pixel_count || 0).toLocaleString() + " mask pixels · bounds [" +
+        [box.x1, box.y1, box.x2, box.y2].map(function (value) {
+          return Number.isFinite(Number(value)) ? Math.round(Number(value)) : "—";
         }).join(", ") + "]";
 
-      item.append(label, score, detail);
+      item.append(label, coverage, detail);
       detectionList.appendChild(item);
     });
   }
@@ -603,25 +644,21 @@ function initializeVisionInspection() {
   function addHistoryRecord(response, componentCategory) {
     var now = new Date();
     var verdict = String(response.verdict || "REVIEW").toUpperCase();
-    var detections = Array.isArray(response.detections) ? response.detections : [];
-    var bestScore = detections.reduce(function (highest, detection) {
-      return Math.max(highest, Number(detection.confidence) || 0);
-    }, 0);
+    var regions = Array.isArray(response.regions) ? response.regions : [];
 
     if (Object.prototype.hasOwnProperty.call(sessionCounts, verdict)) {
       sessionCounts[verdict] += 1;
       updateSessionMetrics();
     }
 
-    var labels = detections.map(function (detection) {
-      return String(detection.label || "Defect");
-    });
     var record = {
       time: now.toLocaleTimeString(),
       component: componentCategory.replace(/_/g, " "),
       verdict: verdict,
-      defects: labels.length ? labels.join(", ") : "No defect box returned",
-      score: detections.length ? formatScore(bestScore) : "—"
+      defects: regions.length
+        ? regions.length + " region(s)"
+        : "No region above display filter",
+      score: formatPercent(response.anomaly_area_fraction)
     };
 
     sessionHistory.unshift(record);
@@ -667,13 +704,22 @@ function initializeVisionInspection() {
         throw new Error(payload.detail || "The inference service returned HTTP " + response.status + ".");
       }
 
+      if (payload.model_loaded && payload.model_task !== "semantic") {
+        setModelState("WRONG TASK", "A semantic segmentation checkpoint is required", false);
+        setResult("Incompatible model", "The API has a model loaded, but it is not a semantic segmentation model. Install forgeguard-semantic-best.pt and restart FastAPI.", "error");
+        return false;
+      }
+
       if (payload.model_loaded) {
-        setModelState("READY", payload.model_name || "Model loaded", true);
-        setResult("AI service connected", "The inference API reports a loaded model. Select a component profile and inspect an image.", "pass");
+        setModelState("READY", payload.model_name || "Semantic model loaded", true);
+        var readinessMessage = payload.decision_thresholds_configured
+          ? "Semantic model connected. Pixel masks and connected anomaly regions are available; configured disposition thresholds still require human review."
+          : "Semantic model connected. Pixel masks are available. PASS/REJECT thresholds are not calibrated, so inspection verdicts will remain REVIEW.";
+        setResult("Semantic AI service connected", readinessMessage, "pass");
         return true;
       }
 
-      setModelState("NO MODEL", "API is online; weights file missing", false);
+      setModelState("NO MODEL", "API is online; semantic weights are missing", false);
       setResult("AI model not installed", payload.message || "The API is online but has no trained model weights. Add the evaluated ForgeGuard model file before inspecting components.", "error");
       return false;
     } catch (error) {
@@ -690,7 +736,7 @@ function initializeVisionInspection() {
     if (activeRequest) return;
     activeRequest = true;
     inspectButton.disabled = true;
-    setResult("Analysing inspection frame", "Uploading the captured image to the configured ForgeGuard inference API…", "");
+    setResult("Segmenting inspection frame", "Sending the image to the configured ForgeGuard semantic segmentation API…", "");
 
     try {
       var base = getApiBase();
@@ -709,36 +755,28 @@ function initializeVisionInspection() {
         throw new Error(payload.detail || "Inspection request failed with HTTP " + response.status + ".");
       }
 
-      var detections = Array.isArray(payload.detections) ? payload.detections : [];
+      var regions = Array.isArray(payload.regions) ? payload.regions : [];
       var verdict = String(payload.verdict || "REVIEW").toUpperCase();
 
-      if (lastCapturedBlob) {
-        var bitmap = await createImageBitmap(lastCapturedBlob);
-        drawDetections(bitmap, detections);
-        bitmap.close();
-      }
-
-      renderDetectionList(detections);
+      await drawSemanticMask(blob, payload);
+      renderDetectionList(regions, payload.anomaly_area_fraction);
       addHistoryRecord(payload, componentSelect.value);
 
+      var areaText = " Predicted anomaly coverage: " + formatPercent(payload.anomaly_area_fraction) + ".";
       var messages = {
-        PASS: "No labelled defect was detected by the configured model in this frame. Verify lighting, positioning and the model's validation scope before accepting the part.",
-        REVIEW: "The model or inspection policy requires human verification. Review the frame and detections before deciding.",
-        REJECT: "The configured model detected one or more defects above the configured reject threshold. A quality inspector must confirm disposition."
+        PASS: "Predicted anomaly coverage is at or below the configured validation threshold. A quality inspector must still confirm the component.",
+        REVIEW: payload.decision_thresholds_configured
+          ? "The predicted anomaly coverage requires human verification."
+          : "Pixel-level anomaly segmentation completed. Disposition thresholds are not calibrated, so the result is intentionally marked for human review.",
+        REJECT: "Predicted anomaly coverage exceeds the configured validation threshold. A quality inspector must confirm the disposition."
       };
 
       var kind = verdict === "PASS" ? "pass" : verdict === "REJECT" ? "reject" : "review";
-      var scoreText = detections.length
-        ? " Highest returned detection score: " + detections.reduce(function (max, d) {
-            return Math.max(max, Number(d.confidence) || 0);
-          }, 0).toFixed(3) + "."
-        : "";
-
-      setResult(verdict + " · Inspection complete", (messages[verdict] || "Review the model response with a quality inspector.") + scoreText, kind);
-      setModelState("READY", payload.model_version || "Model loaded", true);
+      setResult(verdict + " · Segmentation complete", (messages[verdict] || "Review the semantic mask with a quality inspector.") + areaText, kind);
+      setModelState("READY", payload.model_version || "Semantic model loaded", true);
       cameraResolution.textContent = source === "camera"
-        ? canvas.width + " × " + canvas.height + " · CAMERA FRAME"
-        : canvas.width + " × " + canvas.height + " · UPLOADED IMAGE";
+        ? canvas.width + " × " + canvas.height + " · CAMERA MASK"
+        : canvas.width + " × " + canvas.height + " · UPLOADED IMAGE MASK";
     } catch (error) {
       var detail = error.message || "Unknown inference error.";
       if (detail.indexOf("Failed to fetch") >= 0 || detail.indexOf("NetworkError") >= 0) {
