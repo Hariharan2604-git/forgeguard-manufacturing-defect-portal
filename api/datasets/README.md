@@ -203,15 +203,16 @@ ForgeGuard runs PatchCore **one VisA category at a time**. This category-specifi
 
 ### 9.1 Prepare category-specific folders
 
-The preparation script creates symlinked category folders (with a copy fallback) and does not duplicate the image archive:
+The preparation script creates symlinked category folders (with a copy fallback) and does not duplicate the image archive. By default it stages only train and validation; the official test split is not staged:
 
 ```bash
 python api/datasets/prepare_patchcore_folders.py \
   --dataset api/datasets/forgeguard-semantic-data \
-  --output api/datasets/forgeguard-patchcore-data
+  --output api/datasets/forgeguard-patchcore-data \
+  --category candle
 ```
 
-It places only normal `train` images in each category's PatchCore training folder. Validation and test folders contain normal images, anomalous images, and their corresponding masks. Anomalous training rows from the two-class VisA split are intentionally excluded from PatchCore fitting.
+It places only normal `train` images in each category's PatchCore training folder. The validation folder contains normal images, anomalous images, and their corresponding masks. Anomalous training rows from the two-class VisA split are intentionally excluded from PatchCore fitting. The official test split is not staged or evaluated by default. Only after model selection is frozen should you prepare it explicitly with `--include-test`.
 
 ### 9.2 Create an isolated Anomalib environment
 
