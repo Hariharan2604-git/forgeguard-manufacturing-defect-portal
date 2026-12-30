@@ -455,6 +455,7 @@ function initializeVisionInspection() {
   var startButton = page.querySelector("#start-camera");
   var stopButton = page.querySelector("#stop-camera");
   var inspectButton = page.querySelector("#capture-inspect");
+  var liveScanButton = page.querySelector("#toggle-live-scan");
   var imageInput = page.querySelector("#vision-image-upload");
   var apiInput = page.querySelector("#vision-api-url");
   var checkButton = page.querySelector("#check-ai-service");
@@ -479,6 +480,8 @@ function initializeVisionInspection() {
   var sessionCounts = { PASS: 0, REVIEW: 0, REJECT: 0 };
   var sessionHistory = [];
   var activeRequest = false;
+  var liveScanTimer = null;
+  var isLiveScanning = false;
 
   function setResult(title, message, kind) {
     resultBox.className = "vision-result-box" + (kind ? " is-" + kind : "");
@@ -742,6 +745,7 @@ function initializeVisionInspection() {
         detail = "Could not reach the API. Confirm it is running at the configured URL and that CORS allows this website.";
       }
       setResult("Inspection unavailable", detail, "error");
+      if (isLiveScanning) stopLiveScan();
     } finally {
       activeRequest = false;
       inspectButton.disabled = !mediaStream;
@@ -749,6 +753,7 @@ function initializeVisionInspection() {
   }
 
   async function captureAndInspect() {
+    if (activeRequest) return;
     if (!mediaStream || video.readyState < 2) {
       setResult("Camera not ready", "Start the camera and wait until a video frame is available.", "error");
       return;
@@ -835,7 +840,40 @@ function initializeVisionInspection() {
     }
   }
 
+  function stopLiveScan() {
+    if (liveScanTimer !== null) {
+      window.clearInterval(liveScanTimer);
+      liveScanTimer = null;
+    }
+    isLiveScanning = false;
+    if (liveScanButton) {
+      liveScanButton.innerHTML = "<span>◉</span> Start live scan";
+      liveScanButton.classList.remove("is-scanning");
+    }
+  }
+
+  async function startLiveScan() {
+    if (!mediaStream) {
+      await startCamera();
+    }
+    if (!mediaStream) return;
+
+    // Never start a repeated request loop unless the API confirms a model is loaded.
+    var ready = await checkService();
+    if (!ready) return;
+
+    isLiveScanning = true;
+    liveScanButton.innerHTML = "<span>■</span> Stop live scan";
+    liveScanButton.classList.add("is-scanning");
+    setResult("Live scan active", "ForgeGuard is submitting one camera frame approximately every 2.5 seconds. Review every result with a quality inspector.", "");
+    captureAndInspect();
+    liveScanTimer = window.setInterval(function () {
+      if (!activeRequest && mediaStream && isLiveScanning) captureAndInspect();
+    }, 2500);
+  }
+
   function stopCamera() {
+    stopLiveScan();
     if (mediaStream) {
       mediaStream.getTracks().forEach(function (track) {
         track.stop();
@@ -895,6 +933,12 @@ function initializeVisionInspection() {
     inspectUploadedImage(imageInput.files && imageInput.files[0]);
   });
   checkButton.addEventListener("click", checkService);
+  if (liveScanButton) {
+    liveScanButton.addEventListener("click", function () {
+      if (isLiveScanning) stopLiveScan();
+      else startLiveScan();
+    });
+  }
 
   page.querySelector("#clear-vision-history").addEventListener("click", function () {
     sessionHistory = [];
