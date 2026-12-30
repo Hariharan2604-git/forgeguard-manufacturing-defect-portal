@@ -340,3 +340,8 @@ Next, compare against the candle row in YOLO's full-validation `per_category.csv
 Both models were evaluated using the same candle validation subset (90 normal, 9 anomalous images). YOLO's candle row reports precision 0.08296, recall 0.03644, defect IoU 0.02598, defect Dice 0.05064, image AUROC 0.53086, image average precision 0.31313, and zero predicted defect pixels for 62/99 images. PatchCore reports image AUROC 0.96914, image F1 0.71429, pixel AUROC 0.99910, pixel F1 0.43043, and pixel AUPRO 0.97673.
 
 PatchCore is the stronger current candidate on candle. Image AUROC is a useful shared ranking metric, but anomaly scores are produced differently. F1 thresholds/default post-processing are not harmonized, YOLO pixel AUROC/AUPRO and PatchCore defect IoU were not computed, and only 9 anomalous validation images are available. Treat this as preliminary evidence, not a deployment decision. The official test split remains untouched.
+
+
+### Capsules PatchCore pilot result (validation only)
+
+The Anomalib PatchCore capsules pilot completed successfully. Validation metrics: image AUROC 0.7181069851, image F1 0.5000, pixel AUROC 0.9879207015, pixel F1 0.6591337323, and pixel AUPRO 0.5270077586. Compared with candle, pixel F1 is higher, but image AUROC and AUPRO are lower. This confirms category-dependent behavior. Inspect anomaly heatmaps and sample-level results before model selection; do not infer production readiness from AUROC alone. The held-out test split was not accessed.
