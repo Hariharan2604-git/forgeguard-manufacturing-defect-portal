@@ -377,6 +377,29 @@ YOLO26 semantic segmentation assigns a class ID to every pixel and returns a den
 
 
 
+
+
+#### Candle-only model comparison — 30 December 2026
+
+Both pipelines were evaluated on the same candle validation subset (90 normal, 9 anomalous images). The official test split remains untouched.
+
+| Metric | YOLO26 weighted | PatchCore |
+|---|---:|---:|
+| Image AUROC | 0.5309 | 0.9691 |
+| Image F1 | Not computed by YOLO evaluator | 0.7143 |
+| Pixel AUROC | Not computed by YOLO evaluator | 0.9991 |
+| Pixel F1 / Dice | 0.0506 | 0.4304 |
+| Pixel AUPRO | Not computed by YOLO evaluator | 0.9767 |
+| Defect IoU | 0.0260 | Not reported |
+
+YOLO candle metrics: precision 0.08296, recall 0.03644, defect IoU 0.02598, defect Dice 0.05064, image AUROC 0.53086, image average precision 0.31313, and 62 of 99 candle validation images had zero predicted defect pixels.
+
+PatchCore candle metrics: image AUROC 0.96914, image F1 0.71429, pixel AUROC 0.99910, pixel F1 0.43043, and pixel AUPRO 0.97673.
+
+Interpretation: PatchCore is the stronger candidate on this candle validation subset. Image AUROC is the clearest ranking comparison. F1 is threshold-dependent and thresholds/default post-processing differ between the frameworks, so it is a preliminary comparison rather than a fully harmonized threshold benchmark. YOLO's pixel AUROC/AUPRO and PatchCore's mask IoU were not computed here; do not imply direct comparisons for those missing metrics. The validation set contains only 9 anomalous candle images, so estimates have high uncertainty and must be confirmed on larger, representative data.
+
+Decision: prioritize category-wise PatchCore validation, retain YOLO as a baseline, inspect anomaly-map overlays, then freeze model selection and thresholds before a single untouched test evaluation. Neither model is cleared for production camera use.
+
 #### PatchCore candle validation pilot — 30 December 2026
 
 The first normal-only PatchCore pilot completed successfully on the candle subset. It trained on 510 normal images and evaluated on 90 normal plus 9 anomalous validation images. The official VisA test split was not staged or accessed.
