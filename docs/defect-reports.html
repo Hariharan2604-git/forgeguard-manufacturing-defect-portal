@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Browse fictional sample defect reports in the ForgeGuard portal prototype.">
   <title>Defect reports | ForgeGuard</title>
-  <link rel="stylesheet" href="/forgeguard-manufacturing-defect-portal/styles.css?v=2.0.1">
+  <link rel="stylesheet" href="/forgeguard-manufacturing-defect-portal/styles.css?v=2.2.0">
 </head>
 <body class="page--reports">
   <a href="#main-content">Skip to main content</a>
@@ -28,7 +28,7 @@
       <p>Browse the fictional records included to demonstrate a quality-team report table.</p>
       <p><a href="report-defect.html">Submit a new report</a></p>
 
-      <!-- Filter controls are structural only until JavaScript and backend query support are added. -->
+      <!-- JavaScript filters these fictional sample rows in the browser. No backend query is performed. -->
       <form action="#" method="get">
         <fieldset>
           <legend>Filter sample reports</legend>
@@ -41,6 +41,7 @@
             <select id="filter-status" name="status">
               <option value="">All statuses</option>
               <option value="submitted">Submitted</option>
+              <option value="escalated">Escalated</option>
               <option value="under-review">Under review</option>
               <option value="action-in-progress">Action in progress</option>
               <option value="resolved">Resolved</option>
@@ -57,7 +58,7 @@
             </select>
           </p>
           <button type="submit">Apply filters</button>
-          <a href="defect-reports.html">Clear filters</a>
+          <a href="defect-reports.html" data-clear-filters>Clear filters</a>
         </fieldset>
       </form>
 
@@ -126,7 +127,8 @@
   </main>
 
   <footer>
-    <p>ForgeGuard portfolio prototype. Search and filters will become functional in the JavaScript phase.</p>
+    <p>ForgeGuard portfolio prototype. Search and filters run locally in the browser against fictional sample rows. No backend or database is connected.</p>
   </footer>
+  <script defer src="/forgeguard-manufacturing-defect-portal/app.js?v=3.0.0"></script>
 </body>
 </html>
