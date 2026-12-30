@@ -21,7 +21,7 @@ Manufacturing defects need consistent reporting and traceable follow-up. When ob
 
 ForgeGuard is designed around a structured reporting workflow. An operator records a defect with product and production details, a quality inspector reviews the evidence, and a quality team tracks corrective action through resolution.
 
-The current release includes the **HTML foundation (Phase 1)**, **CSS design system (Phase 2)**, and the first **vanilla JavaScript interaction layer (Phase 3, in progress)**. The frontend supports local report filtering, client-side image previews and checks, password matching, and demo-only form feedback. Data persistence, real authentication, backend APIs, and AI inference remain planned.
+The current release includes the **HTML foundation (Phase 1)**, **CSS design system (Phase 2)**, and the first **vanilla JavaScript interaction layer (Phase 3, in progress)**. The frontend supports local report filtering, dashboard table search, chart count/share toggles, a responsive workspace menu, client-side image previews and checks, password matching, and demo-only form feedback. Data persistence, real authentication, backend APIs, and AI inference remain planned.
 
 ## Current release: what works today
 
@@ -32,7 +32,7 @@ The current release includes the **HTML foundation (Phase 1)**, **CSS design sys
 | Dashboard workspace | Dedicated sidebar, KPI cards, analytics panels, and recent activity table |
 | Employee sign-in and registration | Native validation and demo feedback; no authentication or account creation |
 | Defect submission | Native validation, local image previews, and browser-side file checks; no upload or data persistence |
-| Quality dashboard | Responsive quality-operations workspace with illustrative KPIs, category/severity analytics, recent reports, and AI readiness status |
+| Quality dashboard | Responsive quality-operations workspace with illustrative KPIs, count/share chart modes, recent-report search, and AI readiness status |
 | Defect reports | Client-side search and status/severity filters against five fictional sample rows; no backend query |
 | AI image inspection | Planned; no model or inference endpoint is connected |
 | Backend and database | Planned; no API or database is connected |
@@ -52,7 +52,7 @@ The published website is served from the repository's `docs/` directory.
 | Sign in | [login.html](docs/login.html) | Defines the employee sign-in form |
 | Registration | [register.html](docs/register.html) | Defines the employee registration form |
 | Shared stylesheet | [styles.css](docs/styles.css) | Provides the industrial theme, responsive layouts, and reusable component styling |
-| JavaScript | [app.js](docs/app.js) | Adds client-side report filtering, image previews, password matching, and demo form feedback |
+| JavaScript | [app.js](docs/app.js) | Adds report filters, dashboard table search, chart count/share toggles, mobile workspace navigation, image previews, password matching, and demo form feedback |
 
 ## Proposed workflow
 
