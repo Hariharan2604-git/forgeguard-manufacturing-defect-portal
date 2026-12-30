@@ -161,6 +161,38 @@ python api/train_semantic.py \
 
 Review masks and validation plots before a longer run. Evaluate a frozen model on the held-out test split with `api/evaluate_semantic.py`, then copy the reviewed checkpoint to `models/forgeguard-semantic-best.pt`. The first model predicts a binary anomaly mask, not specific defect types.
 
+
+### Establish genuine defect-detection performance
+
+Do not connect an unvalidated checkpoint to the live camera interface. The full YOLO validation evaluator processes every validation image and writes per-category and per-image reports:
+
+```bash
+python api/evaluate_semantic_validation.py \
+  --model runs/semantic/runs/forgeguard-semantic/visa-semantic-weighted-pilot/weights/best.pt \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --split val --imgsz 512 --batch 2 --device mps \
+  --output runs/forgeguard-benchmark/yolo-weighted
+```
+
+For a normal-only anomaly-detection comparison, the repository also includes a category-specific PatchCore benchmark. Keep it in a separate environment:
+
+```bash
+python3 -m venv .venv-patchcore
+source .venv-patchcore/bin/activate
+python -m pip install -r api/requirements-patchcore.txt
+
+python api/datasets/prepare_patchcore_folders.py \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --output api/datasets/forgeguard-patchcore-data
+
+python api/train_patchcore.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category candle --device mps --batch-size 4 --workers 0 \
+  --coreset-ratio 0.05
+```
+
+PatchCore is fitted using normal training images only and evaluated on the same category's validation images and masks. The pilot starts with the candle subset; repeat for the remaining VisA categories only after the first run works. Compare per-category image and pixel metrics. Do not use the official test split for model or threshold selection. The live Vision QC API remains disconnected from these experimental checkpoints until validation and a final frozen test evaluation are satisfactory.
+
 ## Deployment
 
 GitHub Pages is configured to publish from:
