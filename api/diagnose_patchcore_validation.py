@@ -440,6 +440,71 @@ def main() -> None:
     contact_path = output / "validation_anomaly_maps.jpg"
     sheet.save(contact_path, quality=92)
 
+    # Add a deterministic, error-focused contact sheet so the most informative
+    # false alarms and missed anomalies are reviewed instead of random samples.
+    worst_normal = sorted(
+        normal_rows, key=lambda row: row["default_fp"], reverse=True
+    )[:args.samples_per_class]
+    worst_anomaly = sorted(
+        anomaly_rows, key=lambda row: row["default_fn"], reverse=True
+    )[:args.samples_per_class]
+    error_cases = (
+        [("NORMAL · HIGHEST FALSE POSITIVE", row) for row in worst_normal]
+        + [("ANOMALY · MOST MISSED PIXELS", row) for row in worst_anomaly]
+    )
+    error_cols = 2
+    error_tile_w, error_tile_h = 760, 250
+    error_panel_w, error_panel_h = 175, 175
+    error_sheet = Image.new(
+        "RGB",
+        (error_cols * error_tile_w, max(1, (len(error_cases) + error_cols - 1) // error_cols) * error_tile_h),
+        "#0a1d2a",
+    )
+    error_draw = ImageDraw.Draw(error_sheet)
+
+    for index, (case_label, row) in enumerate(error_cases):
+        col, grid_row = index % error_cols, index // error_cols
+        x0, y0 = col * error_tile_w, grid_row * error_tile_h
+        error_draw.rectangle(
+            (x0 + 4, y0 + 4, x0 + error_tile_w - 4, y0 + error_tile_h - 4),
+            fill="#112d3d", outline="#355568", width=2
+        )
+        error_draw.text(
+            (x0 + 12, y0 + 8),
+            "{} · {}".format(case_label, row["filename"]),
+            fill="#e6f0f5", font=title_font
+        )
+        raw_heat = heatmap_overlay(row["original"], row["anomaly_map"])
+        gt_overlay = mask_overlay(row["original"], row["truth"], (245, 190, 35))
+        pred_overlay = mask_overlay(row["original"], row["default_mask"], (235, 55, 65))
+        panels = [
+            (row["original"], "ORIGINAL", x0 + 12),
+            (gt_overlay, "GROUND TRUTH", x0 + 198),
+            (raw_heat, "RAW ANOMALY MAP", x0 + 384),
+            (pred_overlay, "DEFAULT PRED MASK", x0 + 570),
+        ]
+        for image, caption, px in panels:
+            fitted = fit_image(image, error_panel_w, error_panel_h)
+            error_sheet.paste(fitted, (px, y0 + 34))
+            error_draw.rectangle(
+                (px, y0 + 34, px + fitted.width, y0 + 34 + fitted.height),
+                outline="#7a93a1", width=1
+            )
+            error_draw.text(
+                (px, y0 + 214), caption, fill="#d6e2e9", font=caption_font
+            )
+        error_draw.text(
+            (x0 + 12, y0 + 232),
+            "score={:.4f}  GT={}  pred={}  TP={} FP={} FN={}".format(
+                row["image_score"], row["gt_pixels"], row["default_pred_pixels"],
+                row["default_tp"], row["default_fp"], row["default_fn"]
+            ),
+            fill="#9bb0bd", font=caption_font
+        )
+
+    error_contact_path = output / "error_case_anomaly_maps.jpg"
+    error_sheet.save(error_contact_path, quality=92)
+
     print("\nPATCHCORE VALIDATION DIAGNOSTICS")
     print("Category:", args.category)
     print("Images:", len(records))
@@ -455,6 +520,7 @@ def main() -> None:
             )
         )
     print("\nContact sheet:", contact_path)
+    print("Error-focused contact sheet:", error_contact_path)
     print("Threshold report:", output / "threshold_diagnostics.json")
     print("Per-image report:", output / "per_image.csv")
     print("Threshold sweep uses validation labels and is diagnostic only.")
