@@ -22,7 +22,7 @@ Create the folders and labelled images described in [datasets/README.md](dataset
 python api/train.py --data api/datasets/forgeguard.yaml --epochs 100 --imgsz 640 --batch 8
 ```
 
-Training downloads the pretrained `yolo26n.pt` starting checkpoint when required by Ultralytics. Training does not happen automatically: a labelled, licensed dataset is required. Use the saved metrics and held-out test images to select a model and operating thresholds.
+The starter dataset workflow uses the VisA multi-object anomaly benchmark, converts its pixel-level masks into one `defect_region` bounding box per anomalous image, and keeps normal images as empty-label samples. VisA covers 12 object subsets; it is a useful research baseline, not a replacement for factory images from your actual component profiles. It is licensed under CC BY 4.0; retain attribution. See [datasets/README.md](datasets/README.md) for download and conversion instructions. Training downloads the pretrained `yolo26n.pt` starting checkpoint when required by Ultralytics. Use saved metrics and held-out test images to select a model and thresholds.
 
 After evaluation, copy the chosen best checkpoint to:
 
@@ -61,7 +61,7 @@ The browser must grant webcam permission. `getUserMedia()` requires a secure con
 - `component_category`: one of the UI component profiles
 - `station`: station identifier
 
-The response contains `verdict`, `detections`, pixel-coordinate bounding boxes, image dimensions, model version and inspection ID.
+The first detector uses one class, `defect_region`, so its output indicates anomaly presence and approximate location rather than naming a specific defect type. The response contains `verdict`, `detections`, pixel-coordinate bounding boxes, image dimensions, model version and inspection ID.
 
 ## Important current limitations
 
@@ -69,6 +69,7 @@ The response contains `verdict`, `detections`, pixel-coordinate bounding boxes, 
 - The dataset folders are templates and contain no training images.
 - The API does not persist images or inspection history.
 - The UI history and counters live only in the current browser session.
-- The component profile is recorded as metadata; it does not yet route to a profile-specific model.
+- The component profile is recorded as metadata; the initial detector is one mixed-category model rather than six profile-specific models.
+- The initial detector uses one class (`defect_region`), not a detailed scratch/crack/dent taxonomy. More defect classes require additional labelled examples.
 - PASS / REVIEW / REJECT thresholds require validation on representative data. A no-detection output is not proof that a part is defect-free.
 - A human quality inspector must confirm production disposition.
