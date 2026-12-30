@@ -441,6 +441,32 @@ Current PatchCore validation tracker:
 
 The category metrics are not a pooled score. Compare categories individually, inspect anomaly maps, and report sample counts and threshold policy. The official test split remains untouched.
 
+
+
+#### PatchCore PCB1 validation pilot — 30 December 2026
+
+The third category-specific normal-only PatchCore pilot completed on PCB1. Validation metrics:
+
+| Metric | PCB1 validation |
+|---|---:|
+| Image AUROC | 0.9530864954 |
+| Image F1 | 0.7142857313 |
+| Pixel AUROC | 0.9996771216 |
+| Pixel F1 | 0.8582490683 |
+| Pixel AUPRO | 0.9685649872 |
+
+These are validation-only results. They are encouraging for this PCB subset, particularly pixel F1 and AUPRO, but threshold choice and validation-set size still matter. Inspect anomaly heatmaps and per-image false positives/false negatives before conclusions. Do not infer production readiness or generalization to other PCB subsets.
+
+Current category-wise PatchCore validation tracker:
+
+| Category | Image AUROC | Image F1 | Pixel AUROC | Pixel F1 | Pixel AUPRO |
+|---|---:|---:|---:|---:|---:|
+| Candle | 0.9691 | 0.7143 | 0.9991 | 0.4304 | 0.9767 |
+| Capsules | 0.7181 | 0.5000 | 0.9879 | 0.6591 | 0.5270 |
+| PCB1 | 0.9531 | 0.7143 | 0.9997 | 0.8582 | 0.9686 |
+
+The categories have different validation samples and prevalence. These rows are per-category results, not a pooled benchmark. Continue with PCB2, then inspect heatmaps and compare sample-level errors. The official test split remains untouched.
+
 #### Weighted YOLO26 validation result — 30 December 2026
 
 The full evaluator processed all 973 validation images (108 anomalous, 865 normal). This is a validation result, not a held-out test result:
