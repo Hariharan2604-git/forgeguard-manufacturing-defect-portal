@@ -4,7 +4,7 @@
 
 [![HTML5](https://img.shields.io/badge/HTML5-semantic%20markup-E34F26?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
 [![GitHub Pages](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-222222?logo=githubpages)](https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/)
-[![Project Stage](https://img.shields.io/badge/Stage-Phase%204%20Vision%20Inspection%20Scaffold-0f766e)](PROJECT_BLUEPRINT.md)
+[![Project Stage](https://img.shields.io/badge/Stage-Phase%204%20Semantic%20Vision%20QC-0f766e)](PROJECT_BLUEPRINT.md)
 [![Repository](https://img.shields.io/badge/Repository-Public-181717?logo=github)](https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal)
 
 **ForgeGuard** is a portfolio project for multi-category manufacturing quality inspection. Its frontend now includes a camera-based Vision QC workspace, and the repository contains a FastAPI inference scaffold plus a YOLO training pipeline. A trained ForgeGuard model and labelled dataset are not included yet, so real defect predictions are not active.
@@ -21,7 +21,7 @@ Manufacturing defects need consistent reporting and traceable follow-up. When ob
 
 ForgeGuard is designed around a structured reporting workflow. An operator records a defect with product and production details, a quality inspector reviews the evidence, and a quality team tracks corrective action through resolution.
 
-The current release includes the **HTML foundation (Phase 1)**, **CSS design system (Phase 2)**, **vanilla JavaScript interactions (Phase 3)**, and the initial **Vision Inspection / FastAPI scaffold (Phase 4, in progress)**. The Vision QC page can request webcam access, capture frames, upload inspection images, submit single frames or periodic live-scan snapshots to the API, and display model bounding boxes and verdicts when a trained checkpoint is configured.
+The current release includes the **HTML foundation (Phase 1)**, **CSS design system (Phase 2)**, **vanilla JavaScript interactions (Phase 3)**, and the **Vision QC / FastAPI scaffold (Phase 4, in progress)**. The Vision QC page can request webcam access, capture frames, upload inspection images, submit single frames or periodic live-scan snapshots to the API, and render a pixel-level semantic anomaly mask when a trained checkpoint is configured.
 
 ## Current release: what works today
 
@@ -33,12 +33,12 @@ The current release includes the **HTML foundation (Phase 1)**, **CSS design sys
 | Employee sign-in and registration | Native validation and demo feedback; no authentication or account creation |
 | Defect submission | Native validation, local image previews, and browser-side file checks; no upload or data persistence |
 | Quality dashboard | Responsive quality-operations workspace with illustrative KPIs, count/share chart modes, recent-report search, and AI readiness status |
-| Vision inspection | Webcam capture, image upload, guarded periodic frame scanning, multi-category profile selection, and API result display; requires a trained model checkpoint |
+| Vision inspection | Webcam capture, image upload, guarded periodic frame scanning, multi-category profile selection, and pixel-mask overlay; requires a trained semantic checkpoint |
 | Defect reports | Client-side search and status/severity filters against five fictional sample rows; no backend query |
-| AI image inspection | FastAPI inference endpoint and YOLO training scaffold are committed; no trained ForgeGuard weights or labelled dataset are included, so inference returns model-unavailable until a checkpoint is installed |
+| AI image inspection | FastAPI semantic inference contract and YOLO26 semantic training pipeline are committed; no trained ForgeGuard checkpoint is included yet |
 | Backend and database | FastAPI vision service scaffold is implemented; Spring Boot business APIs, MySQL persistence, authentication, and stored inspection history remain planned |
 
-> **Prototype notice:** The portal forms and dashboard still use fictional data. The Vision QC page can capture and send images to a separately run local API, but the repository does not contain trained model weights or a labelled dataset. Until a validated checkpoint is installed, the API will not issue defect predictions. Inspection history is session-only; no image or record is saved to a database. Do not use this prototype for production acceptance decisions or confidential factory data.
+> **Prototype notice:** The portal forms and dashboard still use fictional data. The Vision QC page can capture and send images to a separately run local API, but the repository does not contain trained model weights. Until a validated semantic checkpoint is installed, the API will not return predictions. PASS/REJECT thresholds remain disabled until calibrated on validation data. Inspection history is session-only; no image or record is saved to a database. Do not use this prototype for production acceptance decisions or confidential factory data.
 
 ## Pages included
 
@@ -54,7 +54,7 @@ The published website is served from the repository's `docs/` directory.
 | Sign in | [login.html](docs/login.html) | Defines the employee sign-in form |
 | Registration | [register.html](docs/register.html) | Defines the employee registration form |
 | Shared stylesheet | [styles.css](docs/styles.css) | Provides the industrial theme, responsive layouts, and reusable component styling |
-| JavaScript | [app.js](docs/app.js) | Adds portal interactions, webcam access, snapshot capture, upload handling, API requests, bounding-box overlays, and session inspection history |
+| JavaScript | [app.js](docs/app.js) | Adds portal interactions, webcam access, snapshot capture, upload handling, API requests, pixel-mask overlays, connected-region outlines, and session history |
 
 ## Proposed workflow
 
@@ -75,7 +75,7 @@ flowchart TD
     B --> C["Spring Boot REST API"]
     C --> D[("MySQL Database")]
     C --> E["Python FastAPI AI Service"]
-    E --> F["YOLO Defect-Region Detector"]
+    E --> F["YOLO26 Semantic Segmentation Model"]
     F --> C
     C --> G["Inspector Review & Corrective Action"]
 ```
@@ -92,11 +92,11 @@ The local Vision QC page currently communicates directly with the FastAPI vision
 | Core application API | Java, Spring Boot | Planned |
 | Data persistence | MySQL | Planned |
 | AI inference API | Python, FastAPI | **Implemented as a local service scaffold; requires trained weights** |
-| Vision model | Ultralytics YOLO26 detection model | One-class `defect_region` training pipeline scaffolded; no ForgeGuard checkpoint trained yet |
+| Vision model | Ultralytics YOLO26 semantic segmentation | Binary pixel-mask training pipeline scaffolded; no ForgeGuard checkpoint trained yet |
 | Static hosting | GitHub Pages | **Configured** |
 | Version control | Git and GitHub | In use |
 
-The stack is intentionally phased. The frontend and browser interactions are implemented, and a local FastAPI / YOLO training-inference scaffold is now present. Spring Boot, MySQL, persistent storage, authentication, dataset preparation, model training, and production validation remain incomplete.
+The stack is intentionally phased. The frontend and browser interactions are implemented, and a local FastAPI / YOLO26 semantic segmentation scaffold is now present. Spring Boot, MySQL, persistent storage, authentication, dataset conversion on your Mac, model training, and production validation remain incomplete.
 
 ## Run locally
 
@@ -137,24 +137,29 @@ pip install -r api/requirements.txt
 uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8000 --reload
 ```
 
-Check model readiness at [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health). Until `models/forgeguard-best.pt` is installed, the API reports `model_loaded: false` and inspection requests return HTTP 503.
+Check model readiness at [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health). Until `models/forgeguard-semantic-best.pt` is installed, the API reports `model_loaded: false` and inspection requests return HTTP 503.
 
-### Prepare the starter multi-category dataset
+### Prepare and train the semantic segmentation baseline
 
-The first baseline uses the [VisA visual anomaly dataset](https://github.com/amazon-science/spot-diff), which contains 12 object subsets and pixel-level anomaly masks. The dataset is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); retain attribution. It is a research benchmark and does not replace target factory images.
+The recommended experiment uses the [VisA visual anomaly dataset](https://github.com/amazon-science/spot-diff), which contains 12 object subsets and pixel-level anomaly masks. VisA is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); retain attribution. It is a research benchmark and does not replace target factory images.
 
-Follow [api/datasets/README.md](api/datasets/README.md) to download VisA and the official high-shot split, then run:
+Follow [api/datasets/README.md](api/datasets/README.md) to download VisA and its official high-shot split, then convert the original pixel masks:
 
 ```bash
-python api/datasets/prepare_visa_yolo.py \
+python api/datasets/prepare_visa_semantic.py \
   --visa-root api/datasets/VisA \
   --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
-  --output api/datasets/forgeguard-data
+  --output api/datasets/forgeguard-semantic-data
 
-python api/train.py --data api/datasets/forgeguard.yaml --epochs 100 --imgsz 640 --batch 8
+python api/datasets/audit_visa_semantic.py --dataset api/datasets/forgeguard-semantic-data
+
+python api/train_semantic.py \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --epochs 2 --imgsz 512 --batch 2 --device mps --workers 0 \
+  --name visa-semantic-smoke
 ```
 
-Review validation/test results and inspect predictions before copying the best checkpoint to `models/forgeguard-best.pt`. The first model detects a generic `defect_region`; detailed defect-type classification is a later enhancement.
+Review masks and validation plots before a longer run. Evaluate a frozen model on the held-out test split with `api/evaluate_semantic.py`, then copy the reviewed checkpoint to `models/forgeguard-semantic-best.pt`. The first model predicts a binary anomaly mask, not specific defect types.
 
 ## Deployment
 
@@ -180,10 +185,10 @@ GitHub Pages will rebuild from the configured branch and folder.
 - [x] **Phase 1 — HTML foundation:** semantic page structure, navigation, forms, and tables.
 - [x] **Phase 2 — CSS design system:** industrial visual theme, responsive layouts, reusable form and table styles.
 - [x] **Phase 3 — JavaScript interactions:** local report filtering, dashboard chart controls, image previews, password matching, and vision camera controls.
-- [ ] **Phase 4 — Vision API foundation (in progress):** FastAPI health and image-inference contracts plus YOLO training scaffold; install data and train a real model before predictions are enabled.
+- [ ] **Phase 4 — Vision API and semantic model (in progress):** FastAPI semantic-mask inference contract, VisA PNG-mask converter, dataset audit, YOLO26 semantic training and test-evaluation scripts; generated data and trained weights remain local.
 - [ ] **Phase 5 — Core backend:** Spring Boot APIs, authentication, authorization, and report workflow.
 - [ ] **Phase 6 — Database:** MySQL schema and persistence.
-- [ ] **Phase 7 — AI model:** dataset preparation, training, held-out evaluation, threshold calibration, and checkpoint installation.
+- [ ] **Phase 7 — AI model:** multi-category semantic dataset preparation, training, held-out evaluation, anomaly-area threshold calibration, and checkpoint installation.
 - [ ] **Phase 8 — Integration and release:** connect Spring Boot, persistent inspection records, security review, and deployment.
 
 See [PROJECT_BLUEPRINT.md](PROJECT_BLUEPRINT.md) for the detailed requirements, proposed data model, API design, responsible AI approach, vision dataset plan, and implementation roadmap.
