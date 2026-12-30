@@ -515,6 +515,7 @@ The model predicted zero defect pixels for 924 of 973 images. It produced 52,723
 - `api/datasets/prepare_visa_yolo.py`, `api/train.py`, and `api/datasets/forgeguard.yaml` remain as the earlier detection-only comparison baseline.
 - `api/datasets/prepare_patchcore_folders.py` — creates category-specific PatchCore folders using symlinks/copy fallback; stages only train/validation by default and requires an explicit `--include-test` after model selection is frozen.
 - `api/train_patchcore.py` — trains and validates one Anomalib PatchCore memory bank per VisA category using only normal training samples; reports image AUROC/F1Max, pixel AUROC/F1 and pixel AUPRO, without reading the official test split.
+- `api/diagnose_patchcore_validation.py` — exports original/ground-truth/raw anomaly map/default mask overlays and runs a validation-only pixel-threshold sweep to diagnose gaps between AUROC/AUPRO and thresholded pixel F1.
 - `api/requirements-patchcore.txt` — isolates Anomalib 2.9.0 from the existing YOLO/FastAPI environment.
 - VisA is a CC BY 4.0 research benchmark with 12 object subsets and pixel-level masks. It does not cover every industrial component family in ForgeGuard's intended scope; target-factory images are still required.
 
