@@ -214,12 +214,14 @@ def main() -> None:
         num_neighbors=9,
         precision="float32",
     )
+    # Anomalib/Lightning installs a ModelCheckpoint callback by default.
+    # Keep checkpointing enabled so Engine.predict does not reject that callback.
     engine = Engine(
         accelerator=args.device,
         devices=1,
         default_root_dir=str(output),
         logger=False,
-        enable_checkpointing=False,
+        enable_checkpointing=True,
     )
 
     print("PatchCore validation diagnostics")
