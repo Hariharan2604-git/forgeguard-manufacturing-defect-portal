@@ -1,0 +1,11 @@
+# ForgeGuard binary semantic segmentation dataset.
+# Ultralytics pairs images and single-channel PNG masks by identical filename stem.
+path: ./forgeguard-semantic-data
+train: images/train
+val: images/val
+test: images/test
+masks_dir: masks
+
+names:
+  0: background
+  1: defect_region
