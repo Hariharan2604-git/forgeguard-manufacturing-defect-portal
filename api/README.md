@@ -105,12 +105,13 @@ python -m pip install --upgrade pip
 python -m pip install -r api/requirements-patchcore.txt
 ```
 
-Prepare category folders (symlinks by default):
+Prepare the candle category folders (symlinks by default; only train/validation are staged, not the official test split):
 
 ```bash
 python api/datasets/prepare_patchcore_folders.py \
   --dataset api/datasets/forgeguard-semantic-data \
-  --output api/datasets/forgeguard-patchcore-data
+  --output api/datasets/forgeguard-patchcore-data \\
+  --category candle
 ```
 
 Start with one category:
@@ -122,7 +123,7 @@ python api/train_patchcore.py \
   --coreset-ratio 0.05
 ```
 
-If MPS is unsupported by a dependency on your installation, use `--device cpu`. The script fits on normal training images and reports validation metrics only. It does not read the official test split. After the candle pilot works, repeat the same configuration for each of the 12 categories.
+If MPS is unsupported by a dependency on your installation, use `--device cpu`. The script fits on normal training images and reports image AUROC/F1Max, pixel AUROC/F1, and pixel AUPRO on validation only. The official test split is not staged or accessed. After the candle pilot works, repeat the same configuration for each of the 12 categories.
 
 Do not install either model into the Vision QC camera API until full validation and a final untouched test evaluation support the choice.
 
