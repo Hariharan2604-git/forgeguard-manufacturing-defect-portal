@@ -533,6 +533,65 @@ def main() -> None:
     error_contact_path = output / "error_case_anomaly_maps.jpg"
     error_sheet.save(error_contact_path, quality=92)
 
+    # A higher-resolution 2x2 gallery of the two worst normal false alarms
+    # and two most-missed anomalous samples for careful manual review.
+    focus_cases = (
+        [("NORMAL · TOP FALSE POSITIVE", row) for row in worst_normal[:2]]
+        + [("ANOMALY · MOST MISSED PIXELS", row) for row in worst_anomaly[:2]]
+    )
+    focus_cols = 2
+    focus_tile_w, focus_tile_h = 1040, 340
+    focus_panel_w, focus_panel_h = 240, 240
+    focus_sheet = Image.new(
+        "RGB",
+        (focus_cols * focus_tile_w, max(1, (len(focus_cases) + focus_cols - 1) // focus_cols) * focus_tile_h),
+        "#0a1d2a",
+    )
+    focus_draw = ImageDraw.Draw(focus_sheet)
+
+    for index, (case_label, row) in enumerate(focus_cases):
+        col, grid_row = index % focus_cols, index // focus_cols
+        x0, y0 = col * focus_tile_w, grid_row * focus_tile_h
+        focus_draw.rectangle(
+            (x0 + 4, y0 + 4, x0 + focus_tile_w - 4, y0 + focus_tile_h - 4),
+            fill="#112d3d", outline="#355568", width=2
+        )
+        focus_draw.text(
+            (x0 + 12, y0 + 8),
+            "{} · {}".format(case_label, row["filename"]),
+            fill="#e6f0f5", font=title_font
+        )
+        raw_heat = heatmap_overlay(row["original"], row["anomaly_map_native"], heatmap_range)
+        gt_overlay = mask_overlay(row["original"], row["truth"], (245, 190, 35))
+        pred_overlay = mask_overlay(row["original"], row["default_mask"], (235, 55, 65))
+        panels = [
+            (row["original"], "ORIGINAL", x0 + 12),
+            (gt_overlay, "GROUND TRUTH", x0 + 266),
+            (raw_heat, "RAW ANOMALY MAP", x0 + 520),
+            (pred_overlay, "DEFAULT PRED MASK", x0 + 774),
+        ]
+        for image, caption, px in panels:
+            fitted = fit_image(image, focus_panel_w, focus_panel_h)
+            focus_sheet.paste(fitted, (px, y0 + 34))
+            focus_draw.rectangle(
+                (px, y0 + 34, px + fitted.width, y0 + 34 + fitted.height),
+                outline="#7a93a1", width=1
+            )
+            focus_draw.text(
+                (px, y0 + 280), caption, fill="#d6e2e9", font=caption_font
+            )
+        focus_draw.text(
+            (x0 + 12, y0 + 306),
+            "score={:.4f}  GT={}  pred={}  TP={} FP={} FN={}".format(
+                row["image_score"], row["gt_pixels"], row["default_pred_pixels"],
+                row["default_tp"], row["default_fp"], row["default_fn"]
+            ),
+            fill="#9bb0bd", font=caption_font
+        )
+
+    focus_contact_path = output / "focus_case_anomaly_maps.jpg"
+    focus_sheet.save(focus_contact_path, quality=94)
+
     print("\nPATCHCORE VALIDATION DIAGNOSTICS")
     print("Category:", args.category)
     print("Images:", len(records))
@@ -551,6 +610,7 @@ def main() -> None:
         )
     print("\nContact sheet:", contact_path)
     print("Error-focused contact sheet:", error_contact_path)
+    print("High-resolution focus cases:", focus_contact_path)
     print("Threshold report:", output / "threshold_diagnostics.json")
     print("Per-image report:", output / "per_image.csv")
     print("Threshold sweep uses validation labels and is diagnostic only.")
