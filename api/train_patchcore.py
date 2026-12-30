@@ -18,8 +18,9 @@ import torch
 from anomalib.data import Folder
 from anomalib.data.utils import TestSplitMode, ValSplitMode
 from anomalib.engine import Engine
-from anomalib.metrics import AUPRO, AUROC, Evaluator, F1Max, F1Score
 from anomalib.models import Patchcore
+
+from patchcore_metrics import build_patchcore_evaluator
 
 
 def json_safe(value: Any) -> Any:
@@ -117,23 +118,8 @@ def main() -> None:
         seed=args.seed,
     )
 
-    # Use threshold-free ranking metrics during validation, then report the
-    # default post-processed image/pixel F1 plus region overlap on the same
-    # validation split. Prefixes prevent duplicate metric names.
-    evaluator = Evaluator(
-        val_metrics=[
-            AUROC(fields=["pred_score", "gt_label"], prefix="image_"),
-            F1Max(fields=["pred_score", "gt_label"], prefix="image_"),
-        ],
-        test_metrics=[
-            AUROC(fields=["pred_score", "gt_label"], prefix="image_"),
-            AUROC(fields=["anomaly_map", "gt_mask"], prefix="pixel_"),
-            F1Score(fields=["pred_label", "gt_label"], prefix="image_"),
-            F1Score(fields=["pred_mask", "gt_mask"], prefix="pixel_"),
-            AUPRO(fields=["anomaly_map", "gt_mask"], prefix="pixel_"),
-        ],
-        compute_on_cpu=True,
-    )
+    # Keep this canonical evaluator identical to checkpoint diagnostics.
+    evaluator = build_patchcore_evaluator()
 
     model = Patchcore(
         backbone="wide_resnet50_2",
