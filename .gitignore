@@ -17,3 +17,5 @@ runs/
 api/datasets/forgeguard-data/
 api/datasets/VisA/
 api/datasets/forgeguard-semantic-data/
+.venv-patchcore/
+api/datasets/forgeguard-patchcore-data/
