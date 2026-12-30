@@ -53,7 +53,14 @@ def mask_to_yolo_box(mask_path: Path, image_width: int, image_height: int) -> st
     box_width = (x_max - x_min) / image_width
     box_height = (y_max - y_min) / image_height
 
-    return "0 {:.6f} {:.6f} {:.6f} {:.6f}".format(
+    # Keep the complete box inside the image after decimal serialization.
+    # Pixel-derived edges can otherwise become -0.0000005 after six-decimal rounding.
+    half_width = box_width / 2
+    half_height = box_height / 2
+    center_x = min(max(center_x, half_width), 1.0 - half_width)
+    center_y = min(max(center_y, half_height), 1.0 - half_height)
+
+    return "0 {:.10f} {:.10f} {:.10f} {:.10f}".format(
         center_x, center_y, box_width, box_height
     )
 
