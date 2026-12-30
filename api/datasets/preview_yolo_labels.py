@@ -110,7 +110,8 @@ def main() -> None:
         image_x = x0 + 14
         image_y = y0 + header_height
         sheet.paste(preview, (image_x + offset_x, image_y + offset_y))
-        border_color = "#36d49a" if "NORMAL" in title else "#ff6969"
+        # This is only the contact-sheet tile border, not an anomaly annotation.
+        border_color = "#36d49a" if "NORMAL" in title else "#648092"
         draw.rectangle(
             (image_x + offset_x, image_y + offset_y,
              image_x + offset_x + preview.width - 1,
