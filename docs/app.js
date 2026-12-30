@@ -10,6 +10,7 @@ document.addEventListener("DOMContentLoaded", function () {
   initializeImagePreviews();
   initializePasswordConfirmation();
   initializeDemoForms();
+  initializeDashboardWorkspace();
 });
 
 function normalizeValue(value) {
@@ -284,4 +285,156 @@ function initializeDemoForms() {
       if (message) showFormFeedback(form, message, "info");
     });
   });
+}
+
+
+/* Dashboard workspace: responsive menu, chart modes, and recent-row search */
+
+function initializeDashboardWorkspace() {
+  var page = document.querySelector(".page--dashboard");
+  if (!page) return;
+
+  initializeSidebarToggle(page);
+  initializeChartModes(page);
+  initializeDashboardTableSearch(page);
+}
+
+function initializeSidebarToggle(page) {
+  var toggle = page.querySelector("[data-sidebar-toggle]");
+  var navigation = page.querySelector("#workspace-navigation");
+  if (!toggle || !navigation || !window.matchMedia) return;
+
+  var compactLayout = window.matchMedia("(max-width: 820px)");
+
+  function syncLayout() {
+    var isCompact = compactLayout.matches;
+    toggle.hidden = !isCompact;
+    toggle.setAttribute("aria-expanded", String(!isCompact));
+    navigation.hidden = isCompact;
+  }
+
+  toggle.addEventListener("click", function () {
+    var isExpanded = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", String(!isExpanded));
+    navigation.hidden = isExpanded;
+  });
+
+  syncLayout();
+
+  if (typeof compactLayout.addEventListener === "function") {
+    compactLayout.addEventListener("change", syncLayout);
+  } else if (typeof compactLayout.addListener === "function") {
+    compactLayout.addListener(syncLayout);
+  }
+}
+
+function initializeChartModes(page) {
+  var panels = [
+    page.querySelector(".category-panel"),
+    page.querySelector(".severity-panel")
+  ].filter(Boolean);
+
+  panels.forEach(function (panel) {
+    var chart = panel.querySelector("[data-chart-total]");
+    var buttons = Array.from(panel.querySelectorAll("[data-chart-mode]"));
+    if (!chart || buttons.length === 0) return;
+
+    var total = Number(chart.dataset.chartTotal) || 1;
+
+    function updateMode(mode) {
+      var values = Array.from(chart.querySelectorAll("[data-chart-count]"));
+      var numericValues = values.map(function (element) {
+        return Number(element.dataset.chartCount) || 0;
+      });
+      var maximum = Math.max.apply(null, numericValues.concat([1]));
+
+      values.forEach(function (element) {
+        var count = Number(element.dataset.chartCount) || 0;
+        var isBar = element.classList.contains("bar-fill");
+        var isSegment = element.classList.contains("severity-segment");
+
+        if (isBar) {
+          var width = mode === "share" ? (count / total) * 100 : (count / maximum) * 100;
+          element.style.width = width.toFixed(1) + "%";
+        } else if (isSegment) {
+          element.style.width = ((count / total) * 100).toFixed(1) + "%";
+        } else {
+          element.textContent = mode === "share"
+            ? ((count / total) * 100).toFixed(1) + "%"
+            : String(count);
+        }
+      });
+
+      buttons.forEach(function (button) {
+        button.setAttribute("aria-pressed", String(button.dataset.chartMode === mode));
+      });
+
+      if (chart.classList.contains("category-chart")) {
+        chart.setAttribute(
+          "aria-label",
+          "Illustrative defect category " + (mode === "share" ? "shares" : "counts") +
+          " out of " + total + " sample reports."
+        );
+      } else {
+        chart.setAttribute(
+          "aria-label",
+          "Illustrative severity distribution shown as " +
+          (mode === "share" ? "percentages" : "counts") +
+          " of " + total + " sample reports."
+        );
+      }
+    }
+
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        updateMode(button.dataset.chartMode);
+      });
+    });
+
+    var selectedButton = buttons.find(function (button) {
+      return button.getAttribute("aria-pressed") === "true";
+    });
+    updateMode(selectedButton ? selectedButton.dataset.chartMode : "count");
+  });
+}
+
+function initializeDashboardTableSearch(page) {
+  var searchInput = page.querySelector("#dashboard-report-search");
+  var countLabel = page.querySelector("#dashboard-report-count");
+  var tableBody = page.querySelector(".dashboard-table tbody");
+  if (!searchInput || !countLabel || !tableBody) return;
+
+  var rows = Array.from(tableBody.querySelectorAll("tr"));
+  var emptyRow = null;
+
+  function updateRows() {
+    var query = searchInput.value.trim().toLowerCase();
+    var visible = 0;
+
+    if (emptyRow) {
+      emptyRow.remove();
+      emptyRow = null;
+    }
+
+    rows.forEach(function (row) {
+      var matches = !query || row.textContent.toLowerCase().includes(query);
+      row.hidden = !matches;
+      if (matches) visible += 1;
+    });
+
+    if (visible === 0) {
+      emptyRow = document.createElement("tr");
+      var cell = document.createElement("td");
+      cell.colSpan = 6;
+      cell.className = "empty-state-cell";
+      cell.textContent = "No recent sample reports match this search.";
+      emptyRow.appendChild(cell);
+      tableBody.appendChild(emptyRow);
+    }
+
+    countLabel.textContent = "Showing " + visible + " of " + rows.length + " sample reports";
+  }
+
+  searchInput.addEventListener("input", updateRows);
+  updateRows();
 }
