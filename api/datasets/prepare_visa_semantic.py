@@ -144,9 +144,9 @@ def main() -> None:
             mask_destination = output / "masks" / split / (Path(filename).stem + ".png")
 
             with Image.open(image_source) as image:
-                rgb = image.convert("RGB")
-                width, height = rgb.size
-                rgb.save(image_destination)
+                width, height = image.size
+            # Preserve source image bytes/quality; only the masks are transformed.
+            shutil.copy2(image_source, image_destination)
 
             semantic = np.zeros((height, width), dtype=np.uint8)
             mask_relative = row["mask"]
