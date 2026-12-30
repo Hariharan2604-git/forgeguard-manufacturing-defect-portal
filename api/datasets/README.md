@@ -88,7 +88,19 @@ Keep part-level or production-batch-level groups separate between train, validat
 
 ## 5. Visual annotation review
 
-After conversion, generate a contact sheet of one anomalous example per available category plus several normal images:
+First compare the original image, original pixel-level mask, and the enclosing box derived by ForgeGuard:
+
+```bash
+python api/datasets/preview_visa_masks.py \
+  --visa-root api/datasets/VisA \
+  --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
+  --source-split train \
+  --output runs/forgeguard/visa-mask-review.jpg
+```
+
+Open `runs/forgeguard/visa-mask-review.jpg`. The yellow overlay is the original VisA pixel-level anomaly mask. The red inner rectangle is the single enclosing box used by the YOLO converter. Normal examples should have no mask. Confirm that the red box encloses the yellow pixels and note when it also includes excessive normal background. One enclosing box can be a poor representation when a mask contains multiple disconnected defect regions.
+
+Then review the converted image/label pairs:
 
 ```bash
 python api/datasets/preview_yolo_labels.py \
@@ -97,7 +109,7 @@ python api/datasets/preview_yolo_labels.py \
   --output runs/forgeguard/annotation-review.jpg
 ```
 
-Open `runs/forgeguard/annotation-review.jpg` and verify that every red box covers the visible anomaly without excessive background. Normal samples should have no red box. Review multiple categories and inspect the original high-resolution image when a box appears suspicious.
+The contact-sheet tile borders are layout only, not defect annotations. Only the smaller inner red rectangles are YOLO boxes.
 
 The converter clamps normalized box centers to keep pixel-derived boxes inside image boundaries and writes ten decimal places to avoid tiny out-of-range edges caused by rounding.
 
