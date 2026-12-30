@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Submit a manufacturing product defect report to the ForgeGuard portal prototype.">
   <title>Report a defect | ForgeGuard</title>
-  <link rel="stylesheet" href="/forgeguard-manufacturing-defect-portal/styles.css?v=2.0.1">
+  <link rel="stylesheet" href="/forgeguard-manufacturing-defect-portal/styles.css?v=2.2.0">
 </head>
 <body class="page--report">
   <a href="#main-content">Skip to main content</a>
@@ -28,7 +28,7 @@
       <p>Record enough production context and visual evidence for the quality team to investigate the issue.</p>
       <p><strong>Prototype notice:</strong> This form demonstrates the HTML structure. Submissions are not stored or sent for AI analysis yet.</p>
 
-      <form action="#" method="post" enctype="multipart/form-data">
+      <form action="#" method="post" enctype="multipart/form-data" data-demo-form="report">
         <fieldset>
           <legend>Product and production details</legend>
           <p>
@@ -115,7 +115,7 @@
             <label for="defect-images">Upload defect image(s)</label><br>
             <input type="file" id="defect-images" name="defect_images" accept="image/png,image/jpeg,image/webp" multiple>
           </p>
-          <p>Accepted formats for the planned application: PNG, JPEG, and WebP. Avoid including faces, personal documents, or unrelated sensitive information in images.</p>
+          <p>Accepted formats: PNG, JPEG, and WebP. The browser preview allows up to 5 images, 5 MB each. Avoid including faces, personal documents, or unrelated sensitive information. Files are not uploaded in this prototype.</p>
           <p>
             <label for="additional-notes">Additional notes (optional)</label><br>
             <textarea id="additional-notes" name="additional_notes" rows="3" maxlength="1000" placeholder="Add any extra context for the inspector."></textarea>
@@ -133,5 +133,6 @@
   <footer>
     <p>ForgeGuard portfolio prototype. Do not submit real factory, customer, or confidential production data.</p>
   </footer>
+  <script defer src="/forgeguard-manufacturing-defect-portal/app.js?v=3.0.0"></script>
 </body>
 </html>
