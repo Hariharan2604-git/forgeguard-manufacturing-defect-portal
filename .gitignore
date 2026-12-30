@@ -16,3 +16,4 @@ models/*.onnx
 runs/
 api/datasets/forgeguard-data/
 api/datasets/VisA/
+api/datasets/forgeguard-semantic-data/
