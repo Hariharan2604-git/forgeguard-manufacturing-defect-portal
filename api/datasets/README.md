@@ -225,7 +225,7 @@ python -m pip install -r api/requirements-patchcore.txt
 python -c "import torch, anomalib; print('Anomalib:', anomalib.__version__); print('MPS available:', torch.backends.mps.is_available())"
 ```
 
-Anomalib 2.9.0 requires Python 3.11 or newer; the repository environment uses Python 3.13.9. On Apple Silicon, use `--device mps` if the MPS check is true. If Anomalib/Lightning reports an MPS-specific unsupported operation, rerun with `--device cpu`; do not change the YOLO environment.
+Anomalib 2.9.0 requires Python 3.11 or newer; the repository environment uses Python 3.13.9. PyTorch Lightning supports the Apple MPS accelerator, but its MPS backend is still experimental and some operations may be unsupported. Use `--device mps` if the MPS check is true. If Anomalib/Lightning reports an MPS-specific unsupported operation, rerun with `--device cpu`; do not change the YOLO environment. See the [Lightning MPS guide](https://lightning.ai/docs/pytorch/stable/reference/accelerators/mps_basic.html).
 
 ### 9.3 Run one-category pilot first
 
