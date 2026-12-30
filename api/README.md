@@ -92,6 +92,24 @@ python api/evaluate_semantic_validation.py \
 
 Review `summary.json`, `per_category.csv`, and `per_image.csv`. The benchmark reports defect precision/recall/IoU/Dice, background IoU, mIoU, pixel accuracy, and image-level AUROC/AP using predicted defect-area fraction. The official test split is not accessed.
 
+
+
+### Diagnose PCB2 anomaly maps before starting PCB3
+
+PCB2 reports high ranking metrics but a very low default thresholded pixel F1. Inspect raw maps and the Anomalib post-processor output on validation data before tuning thresholds or moving to the next category:
+
+```bash
+python api/diagnose_patchcore_validation.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --checkpoint runs/forgeguard-patchcore/pcb2/patchcore.ckpt \
+  --device mps \
+  --batch-size 4 \
+  --workers 0
+```
+
+This writes `validation_anomaly_maps.jpg`, `per_image.csv`, and `threshold_diagnostics.json` under `runs/forgeguard-patchcore/pcb2/diagnostics/`. The threshold sweep uses the same validation labels and is diagnostic only; its best F1 is not an unbiased performance estimate and must not be deployed directly. Inspect whether raw maps align with ground-truth masks and whether the default post-processor mask is too conservative or otherwise misaligned. The official test split remains untouched.
+
 ### PatchCore PCB2 validation result
 
 PCB2 validation: image AUROC 0.9444444776, image F1 0.6250, pixel AUROC 0.9909395576, pixel F1 0.0496544018, and pixel AUPRO 0.9678526521. The gap between ranking metrics and thresholded pixel F1 warrants anomaly-map inspection and validation-only threshold/post-processing diagnostics before any deployment decision. Held-out test data remains untouched.
