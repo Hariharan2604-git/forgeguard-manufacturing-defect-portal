@@ -88,6 +88,18 @@ Keep part-level or production-batch-level groups separate between train, validat
 
 ## 5. Visual annotation review
 
+Before relying on a few sampled images, quantify all source anomaly masks using the coverage audit:
+
+```bash
+python api/datasets/analyze_visa_masks.py \
+  --visa-root api/datasets/VisA \
+  --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
+  --source-split all \
+  --report runs/forgeguard/mask-audit.csv
+```
+
+The report measures mask pixels divided by the area of the single enclosing box, the fraction of the full image covered by the box, and the number of disconnected mask regions. A low mask-fill ratio or multiple separated regions indicates that one box may contain too much normal background; consider a segmentation model or multiple boxes rather than assuming a single box is adequate. Review the per-category and overall statistics, plus flagged examples. The thresholds are review flags, not automatic pass/fail criteria.
+
 First compare the original image, original pixel-level mask, and the enclosing box derived by ForgeGuard:
 
 ```bash
@@ -109,7 +121,7 @@ python api/datasets/preview_yolo_labels.py \
   --output runs/forgeguard/annotation-review.jpg
 ```
 
-The contact-sheet tile borders are layout only, not defect annotations. Only the smaller inner red rectangles are YOLO boxes.
+The contact-sheet tile borders are neutral grey layout frames, not defect annotations. Yellow pixels show the source anomaly mask; only the smaller inner red rectangle is the YOLO enclosing box.
 
 The converter clamps normalized box centers to keep pixel-derived boxes inside image boundaries and writes ten decimal places to avoid tiny out-of-range edges caused by rounding.
 
