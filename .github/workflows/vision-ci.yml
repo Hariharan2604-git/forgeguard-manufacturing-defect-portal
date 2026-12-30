@@ -31,7 +31,7 @@ jobs:
           node-version: "20"
 
       - name: Compile Python source
-        run: python -m compileall -q api/app api/train.py
+        run: python -m compileall -q api
 
       - name: Check JavaScript syntax
         run: node --check docs/app.js
