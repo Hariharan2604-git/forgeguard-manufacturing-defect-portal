@@ -3,11 +3,11 @@
 ## 1. Project summary
 
 **Project type:** Portfolio-level industrial web application  
-**Primary focus now:** vanilla JavaScript interactions (Phase 3, in progress)  
+**Primary focus now:** multi-category camera-based vision inspection (Phase 4, in progress)  
 **Working product name:** ForgeGuard  
 **Core users:** Production operators, quality inspectors, and quality managers
 
-ForgeGuard is a proposed web application for capturing manufacturing defect reports, organizing image evidence, tracking investigation and corrective-action status, and assisting inspectors with AI-based image classification. The AI component is advisory: a human quality inspector confirms the final defect classification and disposition.
+ForgeGuard is a portfolio web application for capturing manufacturing defect reports, organizing inspection evidence, and assisting inspectors with camera-based, multi-category visual quality inspection. The Vision QC frontend and a local FastAPI inference scaffold are implemented. A trained model and labelled dataset are still required before real predictions can be made. AI output remains advisory: a human quality inspector confirms the final classification and disposition.
 
 ## 2. Problem statement
 
@@ -158,7 +158,7 @@ Store image files in controlled file/object storage and keep their metadata and 
 
 ## 10. Proposed API contract
 
-These are design targets; they are not implemented in the current static HTML/CSS frontend.
+The employee/report endpoints below remain design targets. The separate local Vision API endpoints are implemented in the Phase 4 scaffold.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -174,14 +174,13 @@ These are design targets; they are not implemented in the current static HTML/CS
 
 Example AI service contract (internal service-to-service call):
 
-- `POST /internal/predict`
-- Input: validated image file or controlled storage reference.
-- Output: `predicted_class`, `confidence`, `model_version`, and optional top-k suggestions.
-- The caller stores the result and marks it as **pending human review**.
+- `GET /api/v1/health` — report whether the local vision API is running and whether model weights loaded.
+- `POST /api/v1/inspect` — accept one multipart image, component profile, and station identifier; return a verdict, defect detections, pixel-coordinate boxes, and model metadata.
+- The local endpoint does not store images or inspection records. The website keeps recent results in browser memory for the current session only.
 
 ## 11. AI approach and responsible use
 
-Start with image classification, where each image is assigned one primary supported class. This is more achievable than trying to locate multiple defects in an image in the first version. Consider object detection or segmentation only if the use case requires defect localization and a suitably annotated dataset is available.
+ForgeGuard's first vision scaffold uses object detection so a configured model can return defect classes and bounding boxes. The selected component profile is sent as metadata, while the intended initial detector is trained on a mixed dataset containing all supported component categories. This does not make the current untrained model a universal inspector: category coverage and failure modes must be measured on held-out data. If only normal reference samples are available, a category-aware anomaly-detection model may be a better follow-on approach.
 
 AI development steps:
 
@@ -217,11 +216,11 @@ A reasonable part-time portfolio plan is approximately 10–12 weeks; adjust to 
 |---|---|---|
 | 1. HTML foundation | Semantic pages, navigation, forms, tables | Static HTML prototype |
 | 2. CSS design (completed) | Responsive industrial dashboard, component styles | Shared styled frontend |
-| 3. JavaScript (in progress) | Client-side validation, image previews, report filters; API client remains future work | Interactive frontend prototype |
-| 4. Backend | Spring Boot, MySQL, authentication, report CRUD | Persisted application |
-| 5. AI service | Dataset preparation, model training, FastAPI inference | Tested AI endpoint |
-| 6. Integration | Connect upload, inference, review workflow | End-to-end MVP |
-| 7. Quality and release | Tests, security review, documentation, deployment | Portfolio-ready release |
+| 3. JavaScript | Client-side validation, report filters, camera capture, image preview, browser-to-API client | Interactive frontend prototype |
+| 4. Vision API foundation (in progress) | FastAPI image endpoint, YOLO training scaffold, model readiness contract | Local inference service scaffold |
+| 5. Core backend | Spring Boot, MySQL, authentication, report CRUD | Persisted application |
+| 6. Model training and evaluation | Multi-category data preparation, training, held-out tests, threshold calibration | Validated model checkpoint |
+| 7. Integration and quality | Connect API, persistence, inspector review, security and release testing | Portfolio-ready MVP |
 
 ## 14. Phase 1 — HTML foundation (completed)
 
@@ -310,7 +309,7 @@ Phase 2 changed presentation only. The subsequent Phase 3 work adds browser-side
 
 ### Script created
 
-- `docs/app.js` — framework-free browser interaction layer loaded with `defer` on all six HTML pages.
+- `docs/app.js` — framework-free browser interaction layer loaded with `defer` on all seven HTML pages.
 - The script initializes only the feature modules whose page elements exist, so shared code can safely run across the site.
 
 ### Implemented browser interactions
@@ -320,6 +319,8 @@ Phase 2 changed presentation only. The subsequent Phase 3 work adds browser-side
 - **Client-side file checks:** allow up to five images, at 5 MB per image, and provide visible feedback for unsupported types or oversized selections.
 - **Registration validation:** compare password and confirmation fields and provide a browser validity message when they differ.
 - **Demo form handling:** use native browser constraints, then show explicit feedback explaining that submission, sign-in, and account creation are not connected.
+- **Vision camera workflow:** request webcam permission, capture still frames, submit frames or uploaded images to the configured inference API, draw returned bounding boxes, and retain a short in-memory inspection history.
+- **Live scan:** when the API reports a loaded model, periodically submit a camera frame every 2.5 seconds; scanning stops when the request fails or the user stops it.
 
 ### Phase 3 checklist
 
@@ -330,6 +331,9 @@ Phase 2 changed presentation only. The subsequent Phase 3 work adds browser-side
 - [x] Add local image previews and client-side file checks.
 - [x] Add password-confirmation validation.
 - [x] Add honest demo-only feedback for report, sign-in, and registration forms.
+- [x] Add a Vision QC page with webcam permission, single-frame capture and image-upload inspection.
+- [x] Add guarded periodic frame scanning when the inference API reports model readiness.
+- [x] Render API defect boxes, verdicts, and session inspection history.
 - [x] Run a JavaScript syntax check.
 - [ ] Manually test interactions in desktop and mobile browsers.
 - [ ] Add automated browser tests.
@@ -337,9 +341,80 @@ Phase 2 changed presentation only. The subsequent Phase 3 work adds browser-side
 
 ### Phase 3 boundary and safety
 
-All interactions run in the user's browser against static HTML and fictional sample data. Report filters and dashboard search do not query a backend. Chart count/share controls only reformat the existing illustrative values; they do not calculate live factory analytics. Image previews do not upload files; the 5-image and 5 MB checks are user-experience checks, not server-side security controls. Forms do not create reports or accounts, and no credentials are sent or stored. Server-side validation, authorization, upload inspection, persistence, and audit logging must be implemented in the backend before real factory information is used.
+All interactions run in the user's browser against static HTML and fictional sample data. Report filters and dashboard search do not query a backend. Chart count/share controls only reformat the existing illustrative values; they do not calculate live factory analytics. The Vision QC page sends snapshots to the local FastAPI service only when the user starts inspection. Live scan is a periodic snapshot loop, not a frame-by-frame industrial line-speed system. Browser-side checks are not server-side security controls. Forms do not create reports or accounts, and no credentials are sent or stored. Server-side validation, authorization, upload inspection, persistence, and audit logging must be implemented in the backend before real factory information is used.
 
-## 17. Running the repository version
+## 17. Phase 4 — Multi-category Vision QC and FastAPI scaffold (in progress)
+
+### Vision Inspection frontend
+
+- `docs/vision-inspection.html` — dedicated dark industrial camera-inspection workspace with component profile selection, webcam activation, still capture, image upload, inference API configuration, detection list, model readiness panel, and session history.
+- `docs/styles.css` — Vision QC layout, sidebar, camera stage, responsive controls, detection panels, status states, and mobile layouts.
+- `docs/app.js` — camera access through `navigator.mediaDevices.getUserMedia`, still-frame capture, image upload, `/api/v1/health` checks, `/api/v1/inspect` requests, detection bounding-box overlay, session metrics, and optional periodic live scan.
+
+Camera access requires a secure browser context (HTTPS or localhost) and the user's permission. See [MDN getUserMedia documentation](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
+
+### Multi-category component profiles
+
+The UI provides metadata profiles for general, metal, machined, automotive, electronic/PCB, and plastic moulded components. The profile is passed to the API. The initial training plan is one mixed-category detector, not six separate models. The model must see representative examples from each profile during training and evaluation.
+
+### FastAPI service
+
+- `api/app/main.py` — local FastAPI service with `GET /api/v1/health` and `POST /api/v1/inspect`.
+- `api/requirements.txt` — API, image-processing, YAML, and Ultralytics dependencies.
+- `api/.env.example` — model path, version, thresholds, size limits, and CORS origin settings.
+- `models/README.md` — documents where the validated checkpoint must be placed.
+- Image requests are checked for supported MIME type, valid image encoding, dimensions, and upload size before inference.
+- If `models/forgeguard-best.pt` is missing or cannot load, health reports `model_loaded: false` and inspection returns HTTP 503. The service does not fabricate predictions.
+- Images and inspection results are not persisted; the frontend stores session summaries in browser memory only.
+
+### Model training scaffold
+
+- `api/train.py` — training runner using the Ultralytics YOLO26n starting checkpoint and a dataset YAML.
+- `api/datasets/forgeguard.yaml` — eight initial defect labels: scratch, crack, dent, corrosion, deformation, missing component, surface contamination, and misalignment.
+- `api/datasets/README.md` — mixed-category image/label folder structure, YOLO bounding-box format, splits, and dataset quality guidance.
+- Add licensed labelled data for every component profile, with normal images and annotated defect examples. The repository currently contains no dataset images or trained weights.
+- Train and validate the model on fixed train/validation/test splits. Tune the detection and reject thresholds from held-out measurements; the current `0.25` and `0.60` values are starting defaults, not validated thresholds.
+
+### Run the local Vision API
+
+From the repository root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r api/requirements.txt
+uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8000 --reload
+```
+
+Health endpoint: `http://127.0.0.1:8000/api/v1/health`  
+Interactive API docs: `http://127.0.0.1:8000/docs`
+
+For training, first create the image/label folders described in `api/datasets/README.md`, then run:
+
+```bash
+python api/train.py --data api/datasets/forgeguard.yaml --epochs 100 --imgsz 640 --batch 8
+```
+
+After evaluating the saved checkpoint, copy it to `models/forgeguard-best.pt` and restart the API. Open `docs/vision-inspection.html` over HTTPS or from a localhost web server, set the inference URL to `http://127.0.0.1:8000`, and check model readiness.
+
+### Phase 4 checklist
+
+- [x] Build the multi-category Vision QC frontend.
+- [x] Add webcam permission, image capture, upload and periodic frame scanning controls.
+- [x] Add the FastAPI health and inference contracts.
+- [x] Add a YOLO26 training runner and dataset specification.
+- [x] Add CORS configuration and request image validation.
+- [x] Add CI syntax/import checks.
+- [ ] Collect and label a licensed multi-category manufacturing dataset.
+- [ ] Train and evaluate the first ForgeGuard model.
+- [ ] Install model weights and test live camera inference end to end.
+- [ ] Persist inspection records and images through the application backend.
+
+### Phase 4 boundary and safety
+
+The camera and API workflow is implemented, but real defect detection is not ready until model weights are trained and evaluated. A `PASS` means only that the configured model returned no defect detection for that image; it is not proof of a defect-free component. The model is advisory and a quality inspector must confirm disposition. Do not use the prototype as a production acceptance or safety-critical control.
+
+## 18. Running the repository version
 
 The repository is organized for GitHub Pages publishing. The six static HTML pages live in `docs/`, which is the configured publishing directory.
 
