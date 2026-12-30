@@ -416,6 +416,31 @@ These are preliminary validation results for one category only. The small count 
 
 Next comparison gate: extract the candle-only YOLO metrics from `runs/forgeguard-benchmark/yolo-weighted/per_category.csv`, compare models on the same candle validation images, and inspect PatchCore anomaly maps against the VisA masks. Then repeat PatchCore category by category. Do not access the held-out test split until selection and threshold design are frozen.
 
+
+
+#### PatchCore capsules validation pilot — 30 December 2026
+
+The second category-specific normal-only PatchCore pilot completed on capsules. Validation metrics:
+
+| Metric | Capsules validation |
+|---|---:|
+| Image AUROC | 0.7181069851 |
+| Image F1 | 0.5000000000 |
+| Pixel AUROC | 0.9879207015 |
+| Pixel F1 | 0.6591337323 |
+| Pixel AUPRO | 0.5270077586 |
+
+Interpretation: pixel ranking and thresholded pixel F1 are encouraging, while image AUROC is moderate and AUPRO is substantially lower than the candle pilot. This suggests category-dependent performance and a need to inspect heatmap localization, decision thresholds, and the number/diversity of anomalous validation examples. These results are validation-only and are not evidence of production readiness.
+
+Current PatchCore validation tracker:
+
+| Category | Image AUROC | Image F1 | Pixel AUROC | Pixel F1 | Pixel AUPRO |
+|---|---:|---:|---:|---:|---:|
+| Candle | 0.9691 | 0.7143 | 0.9991 | 0.4304 | 0.9767 |
+| Capsules | 0.7181 | 0.5000 | 0.9879 | 0.6591 | 0.5270 |
+
+The category metrics are not a pooled score. Compare categories individually, inspect anomaly maps, and report sample counts and threshold policy. The official test split remains untouched.
+
 #### Weighted YOLO26 validation result — 30 December 2026
 
 The full evaluator processed all 973 validation images (108 anomalous, 865 normal). This is a validation result, not a held-out test result:
