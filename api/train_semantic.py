@@ -38,6 +38,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--project", default="runs/forgeguard-semantic")
     parser.add_argument("--name", default="visa-semantic-baseline")
     parser.add_argument("--patience", type=int, default=12)
+    parser.add_argument(
+        "--cls-pw", type=float, default=0.25,
+        help="Pixel-frequency class-weighting power (0 disables; start with 0.25 for sparse defects).",
+    )
     return parser.parse_args()
 
 
@@ -49,6 +53,8 @@ def main() -> None:
 
     if args.epochs < 1 or args.imgsz < 64 or args.batch < 1 or args.workers < 0:
         raise ValueError("epochs, batch must be positive; imgsz must be >=64 and workers >=0.")
+    if not 0.0 <= args.cls_pw <= 1.0:
+        raise ValueError("--cls-pw must be between 0.0 and 1.0.")
 
     with dataset.open("r", encoding="utf-8") as stream:
         config = yaml.safe_load(stream) or {}
@@ -89,6 +95,7 @@ def main() -> None:
         print("Device:", args.device)
         print("Image size:", args.imgsz)
         print("Batch size:", args.batch)
+        print("Pixel class-weighting power (cls_pw):", args.cls_pw)
         print("Classes:", config["names"])
         print("Training images:", train_images)
         print("Validation images:", val_images)
@@ -106,6 +113,7 @@ def main() -> None:
             "plots": True,
             "save": True,
             "patience": args.patience,
+            "cls_pw": args.cls_pw,
             "deterministic": False,
             "cache": False,
         }
