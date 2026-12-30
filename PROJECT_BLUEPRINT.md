@@ -362,6 +362,8 @@ The UI provides metadata profiles for general, metal, machined, automotive, elec
 - `api/datasets/forgeguard.yaml` — one initial detection label: `defect_region`.
 - `api/datasets/README.md` — VisA download, CC BY 4.0 attribution, split handling, one-class YOLO label format, and target-factory data guidance.
 - `api/datasets/prepare_visa_yolo.py` — converts VisA anomaly masks to an enclosing `defect_region` box and creates a validation split from the official training rows.
+- `api/datasets/preview_visa_masks.py` — compares source images, yellow pixel-mask overlays, and the red enclosing boxes before training.
+- `api/datasets/preview_yolo_labels.py` — creates a contact sheet of converted YOLO image/label pairs; anomalous tile borders are visually distinct from the inner defect boxes.
 - The starter data workflow targets VisA, a CC BY 4.0 benchmark with 12 object subsets, image-level normal/anomaly labels, and pixel-level masks. `api/datasets/prepare_visa_yolo.py` converts the official 2-class-highshot split and masks into one-class YOLO boxes. The repository currently contains no downloaded dataset images or trained weights. VisA is a benchmark, not a substitute for images from the actual factory components and camera environment.
 - Train and validate the model on fixed train/validation/test splits. Tune the detection and reject thresholds from held-out measurements; the current `0.25` and `0.60` values are starting defaults, not validated thresholds.
 
