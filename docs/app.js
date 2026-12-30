@@ -342,7 +342,7 @@ function initializeChartModes(page) {
     var total = Number(chart.dataset.chartTotal) || 1;
 
     function updateMode(mode) {
-      var values = Array.from(chart.querySelectorAll("[data-chart-count]"));
+      var values = Array.from(panel.querySelectorAll("[data-chart-count]"));
       var numericValues = values.map(function (element) {
         return Number(element.dataset.chartCount) || 0;
       });
