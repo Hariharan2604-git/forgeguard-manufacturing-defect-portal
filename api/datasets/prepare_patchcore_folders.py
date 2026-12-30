@@ -1,7 +1,8 @@
 """Create category-specific PatchCore folders from the semantic VisA manifest.
 
-PatchCore is trained only on normal training images. Validation and test
-folders contain normal images, anomalous images, and matching pixel masks.
+PatchCore is trained only on normal training images. Validation folders
+contain normal images, anomalous images, and matching pixel masks. The official
+test split is not staged unless explicitly requested after model selection.
 Files are symlinked where supported to avoid copying the VisA image archive.
 """
 
@@ -37,6 +38,7 @@ def main() -> None:
     parser.add_argument("--category", help="Prepare one category only; default prepares all 12.")
     parser.add_argument("--copy", action="store_true", help="Copy files instead of symlinking them.")
     parser.add_argument("--force", action="store_true", help="Remove and recreate the output directory.")
+    parser.add_argument("--include-test", action="store_true", help="Stage the official test split only after model selection is frozen.")
     args = parser.parse_args()
 
     source_root = Path(args.dataset).expanduser().resolve()
@@ -63,16 +65,19 @@ def main() -> None:
     if args.category and args.category not in available:
         raise ValueError("Unknown category {!r}. Available: {}".format(args.category, ", ".join(available)))
     categories = [args.category] if args.category else available
+    splits = ("train", "val", "test") if args.include_test else ("train", "val")
 
     counts: dict[tuple[str, str, str], int] = {}
     for category in categories:
         category_rows = [row for row in rows if row["category"] == category]
-        for split in SPLITS:
+        for split in splits:
             for label in ("normal", "anomaly"):
                 count = sum(row["split"] == split and row["label"] == label for row in category_rows)
                 counts[(category, split, label)] = count
 
         for row in category_rows:
+            if row["split"] not in splits:
+                continue
             split = row["split"]
             label = row["label"]
             if split not in SPLITS or label not in {"normal", "anomaly"}:
@@ -103,10 +108,11 @@ def main() -> None:
     print("Output:", output_root)
     print("Categories:", len(categories))
     print("Storage mode:", "copy" if args.copy else "symlink (copy fallback if needed)")
+    print("Splits staged:", ", ".join(splits))
     print()
     for category in categories:
         print(category)
-        for split in SPLITS:
+        for split in splits:
             normal_count = counts[(category, split, "normal")]
             anomaly_count = counts[(category, split, "anomaly")]
             print("  {:<5} {:>5} normal | {:>5} anomaly".format(
@@ -119,7 +125,11 @@ def main() -> None:
             ))
     print()
     print("PatchCore training folders contain normal samples only.")
-    print("Validation and test contain normal/anomaly images with ground-truth masks.")
+    print("Validation contains normal/anomaly images with ground-truth masks.")
+    if args.include_test:
+        print("The official test split was explicitly staged after model selection was frozen.")
+    else:
+        print("The official test split was not staged or read. Use --include-test only after model selection is frozen.")
 
 
 if __name__ == "__main__":
