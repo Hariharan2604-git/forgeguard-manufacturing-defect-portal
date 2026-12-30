@@ -337,7 +337,7 @@ Phase 2 changed presentation only. The subsequent Phase 3 work adds browser-side
 
 ### Phase 3 boundary and safety
 
-All interactions run in the user's browser against static HTML and fictional sample data. Report filters do not query a backend. Image previews do not upload files; the 5-image and 5 MB checks are user-experience checks, not server-side security controls. Forms do not create reports or accounts, and no credentials are sent or stored. Server-side validation, authorization, upload inspection, persistence, and audit logging must be implemented in the backend before real factory information is used.
+All interactions run in the user's browser against static HTML and fictional sample data. Report filters and dashboard search do not query a backend. Chart count/share controls only reformat the existing illustrative values; they do not calculate live factory analytics. Image previews do not upload files; the 5-image and 5 MB checks are user-experience checks, not server-side security controls. Forms do not create reports or accounts, and no credentials are sent or stored. Server-side validation, authorization, upload inspection, persistence, and audit logging must be implemented in the backend before real factory information is used.
 
 ## 17. Running the repository version
 
