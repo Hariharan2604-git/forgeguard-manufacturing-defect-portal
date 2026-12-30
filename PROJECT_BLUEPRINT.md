@@ -371,10 +371,14 @@ YOLO26 semantic segmentation assigns a class ID to every pixel and returns a den
 - `api/datasets/audit_visa_semantic.py` — validates image/mask pairs, dimensions, pixel class IDs, and normal/anomaly mask consistency.
 - `api/datasets/preview_visa_semantic.py` — creates contact sheets showing exact pixel-mask overlays on source images.
 - `api/train_semantic.py` — YOLO26 semantic training runner, defaulting to `yolo26n-sem-ade20k.pt` and conservative Apple MPS settings.
-- `api/preview_semantic_predictions.py` — compares validation predictions with ground-truth masks and reports sampled foreground precision, recall, IoU, and Dice.
-- Semantic training exposes `--cls-pw` for pixel-frequency class weighting; the first smoke test used `0.0` (disabled), so the next diagnostic run will test a moderate `0.25` value.
+- `api/preview_semantic_predictions.py` — compares a small validation sample with ground-truth masks for visual diagnostics; sampled metrics are not the benchmark.
+- `api/evaluate_semantic_validation.py` — evaluates every validation image and reports global plus category-level defect precision, recall, IoU, Dice, background IoU, mIoU, pixel accuracy, and image AUROC/AP based on predicted anomaly-area fraction.
+- Semantic training exposes `--cls-pw` for pixel-frequency class weighting. The current weighted pilot used `0.25`; its validation defect IoU was approximately `0.0496`, which is not acceptable for camera deployment.
 - `api/evaluate_semantic.py` — evaluates a frozen checkpoint on the held-out test split separately from training/model selection.
 - `api/datasets/prepare_visa_yolo.py`, `api/train.py`, and `api/datasets/forgeguard.yaml` remain as the earlier detection-only comparison baseline.
+- `api/datasets/prepare_patchcore_folders.py` — creates category-specific PatchCore folders using symlinks/copy fallback, training only on normal images and retaining validation/test masks.
+- `api/train_patchcore.py` — trains and validates one Anomalib PatchCore memory bank per VisA category, using only normal training samples; official test images are not read.
+- `api/requirements-patchcore.txt` — isolates Anomalib 2.9.0 from the existing YOLO/FastAPI environment.
 - VisA is a CC BY 4.0 research benchmark with 12 object subsets and pixel-level masks. It does not cover every industrial component family in ForgeGuard's intended scope; target-factory images are still required.
 
 ### Prepare semantic data
@@ -395,6 +399,49 @@ python api/datasets/preview_visa_semantic.py \
   --split train \
   --output runs/forgeguard-semantic/semantic-mask-review.jpg
 ```
+
+### Establish the YOLO validation baseline
+
+Run the full validation evaluator on every validation image (not only the sampled preview):
+
+```bash
+python api/evaluate_semantic_validation.py \
+  --model runs/semantic/runs/forgeguard-semantic/visa-semantic-weighted-pilot/weights/best.pt \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --split val --imgsz 512 --batch 2 --device mps \
+  --output runs/forgeguard-benchmark/yolo-weighted
+```
+
+This writes overall micro metrics, category-macro metrics, per-category results, per-image results, and predicted PNG masks. The evaluator only accepts `val`, preserving the held-out test set for final model selection.
+
+### Run the PatchCore comparison
+
+Install Anomalib in a separate environment, not the YOLO/FastAPI `.venv`:
+
+```bash
+python3 -m venv .venv-patchcore
+source .venv-patchcore/bin/activate
+python -m pip install -r api/requirements-patchcore.txt
+```
+
+Prepare per-category normal-only folders:
+
+```bash
+python api/datasets/prepare_patchcore_folders.py \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --output api/datasets/forgeguard-patchcore-data
+```
+
+Start with the candle category:
+
+```bash
+python api/train_patchcore.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category candle --device mps --batch-size 4 --workers 0 \
+  --coreset-ratio 0.05
+```
+
+PatchCore uses a separate normal-only memory bank per category. The training script validates against that category's validation images and masks; it does not access the official test split. After the candle pilot works, repeat across all 12 categories, then compare category-wise image and pixel metrics against YOLO's full validation report. Use CPU only if an MPS backend operation is unsupported in the installed Anomalib/PyTorch combination.
 
 ### Train and evaluate
 
@@ -438,7 +485,11 @@ After review, install the checkpoint as `models/forgeguard-semantic-best.pt` and
 - [x] Render base64 semantic masks and connected regions in the browser.
 - [ ] Generate the semantic dataset on the user's Mac and run the new audit.
 - [x] Complete the unweighted semantic training smoke test on Apple MPS.
-- [ ] Diagnose foreground predictions and compare pixel-frequency class weighting (`cls_pw=0.25`).
+- [x] Diagnose foreground predictions and run a weighted semantic pilot (`cls_pw=0.25`).
+- [ ] Run full-split YOLO validation with per-category defect metrics.
+- [ ] Train one-category PatchCore pilot and verify its validation outputs.
+- [ ] Complete category-wise PatchCore comparison against YOLO using the same VisA validation images.
+- [ ] Select a model using validation only, then evaluate the frozen choice once on the untouched test split.
 - [ ] Train, validate, and evaluate a frozen semantic checkpoint.
 - [ ] Calibrate anomaly-area decision thresholds on validation data.
 - [ ] Install the checkpoint and test real webcam inference end to end.
