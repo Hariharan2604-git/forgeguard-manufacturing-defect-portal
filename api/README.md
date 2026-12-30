@@ -1,8 +1,8 @@
-# ForgeGuard Vision API
+# ForgeGuard Vision API — semantic segmentation
 
-A local FastAPI service that accepts a camera snapshot or uploaded image and runs the trained ForgeGuard YOLO defect detector.
+A local FastAPI service that accepts a camera snapshot or uploaded image and runs the trained ForgeGuard **YOLO26 semantic segmentation** model. The current output is a binary pixel map: background (0) or anomaly region (1).
 
-## 1. Create an environment
+## 1. Create the environment
 
 From the repository root:
 
@@ -12,64 +12,112 @@ source .venv/bin/activate
 pip install -r api/requirements.txt
 ```
 
-On Windows, activate with `.venv\\Scripts\\activate`.
+## 2. Prepare the VisA semantic dataset
 
-## 2. Prepare data and train
-
-Create the folders and labelled images described in [datasets/README.md](datasets/README.md), then run:
+Follow [datasets/README.md](datasets/README.md) to download VisA, prepare the official split, and convert its pixel-level masks:
 
 ```bash
-python api/train.py --data api/datasets/forgeguard.yaml --epochs 100 --imgsz 640 --batch 8
+python api/datasets/prepare_visa_semantic.py \
+  --visa-root api/datasets/VisA \
+  --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
+  --output api/datasets/forgeguard-semantic-data
+
+python api/datasets/audit_visa_semantic.py \
+  --dataset api/datasets/forgeguard-semantic-data
 ```
 
-The starter dataset workflow uses the VisA multi-object anomaly benchmark, converts its pixel-level masks into one `defect_region` bounding box per anomalous image, and keeps normal images as empty-label samples. VisA covers 12 object subsets; it is a useful research baseline, not a replacement for factory images from your actual component profiles. It is licensed under CC BY 4.0; retain attribution. See [datasets/README.md](datasets/README.md) for download and conversion instructions. Training downloads the pretrained `yolo26n.pt` starting checkpoint when required by Ultralytics. Use saved metrics and held-out test images to select a model and thresholds.
+Preview the exact pixel masks before training:
 
-After evaluation, copy the chosen best checkpoint to:
-
-```text
-models/forgeguard-best.pt
+```bash
+python api/datasets/preview_visa_semantic.py \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --split train \
+  --output runs/forgeguard-semantic/semantic-mask-review.jpg
+open runs/forgeguard-semantic/semantic-mask-review.jpg
 ```
 
-## 3. Start the inference API
+## 3. Train a short M1 smoke test
 
-Run this command from the repository root:
+Your Apple M1 environment has already passed an MPS tensor test. Start with a two-epoch smoke test:
+
+```bash
+python api/train_semantic.py \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --epochs 2 --imgsz 512 --batch 2 --device mps --workers 0 \
+  --name visa-semantic-smoke
+```
+
+If the smoke test completes and the validation plots look reasonable, run a longer experiment:
+
+```bash
+python api/train_semantic.py \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --epochs 50 --imgsz 512 --batch 2 --device mps --workers 0 \
+  --name visa-semantic-baseline
+```
+
+The default starting weights are `yolo26n-sem-ade20k.pt`. Ultralytics downloads this checkpoint on first use. The model learns two pixel classes: `background` and `defect_region`.
+
+## 4. Evaluate the frozen model on the held-out test set
+
+Use validation results for model selection. Only after the model is frozen should you evaluate the untouched test split:
+
+```bash
+python api/evaluate_semantic.py \
+  --model runs/forgeguard-semantic/visa-semantic-baseline/weights/best.pt \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --imgsz 512 --batch 2 --device mps
+```
+
+Review mean IoU, pixel accuracy, false-positive regions, missed defects, and per-category results. Pixel accuracy alone can hide poor anomaly recall because normal background pixels dominate many images.
+
+After selecting and reviewing a checkpoint, copy it to the API's expected path:
+
+```bash
+cp runs/forgeguard-semantic/visa-semantic-baseline/weights/best.pt \
+  models/forgeguard-semantic-best.pt
+```
+
+## 5. Start the FastAPI service
+
+From the repository root:
 
 ```bash
 uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8000 --reload
 ```
 
-Then open:
-
 - Health: http://127.0.0.1:8000/api/v1/health
-- Interactive API docs: http://127.0.0.1:8000/docs
+- API docs: http://127.0.0.1:8000/docs
 
-The health route stays available if weights are missing. It reports `model_loaded: false`; the inspect route returns HTTP 503 until a model is installed.
+The health response reports model readiness and whether decision thresholds are configured. The inspection endpoint returns a base64 PNG anomaly mask, connected-region bounding boxes for display, anomaly pixel count, and anomaly area fraction. It does not persist images or inspection records.
 
-## 4. Connect the website
+## 6. Connect the frontend
 
-For a local webcam test, open a second terminal in the repository root and run `python3 -m http.server 5500 --directory docs`, then open `http://localhost:5500/vision-inspection.html`. You can also open the GitHub Pages Vision Inspection page over HTTPS. Set the inference endpoint field to `http://127.0.0.1:8000` and select **Check service**.
+In a second terminal:
 
-The browser must grant webcam permission. `getUserMedia()` requires a secure context such as HTTPS or localhost. The API also needs the frontend origin in `FORGEGUARD_CORS_ORIGINS`.
+```bash
+python3 -m http.server 5500 --directory docs
+```
 
-## 5. API contract
+Open `http://localhost:5500/vision-inspection.html`, set the endpoint to `http://127.0.0.1:8000`, and click **Check service**. Allow camera access if using the webcam.
 
-`GET /api/v1/health` reports API and model readiness.
+## 7. Decision policy
 
-`POST /api/v1/inspect` accepts multipart form data:
+The API returns `REVIEW` by default, including when the semantic mask is empty. It does not assume that no predicted anomaly means a defect-free part.
 
-- `file`: PNG, JPEG, or WebP image (up to 8 MB by default)
-- `component_category`: one of the UI component profiles
-- `station`: station identifier
+Only after representative validation should both values be explicitly configured:
 
-The first detector uses one class, `defect_region`, so its output indicates anomaly presence and approximate location rather than naming a specific defect type. The response contains `verdict`, `detections`, pixel-coordinate bounding boxes, image dimensions, model version and inspection ID.
+- `FORGEGUARD_PASS_MAX_ANOMALY_FRACTION`
+- `FORGEGUARD_REJECT_MIN_ANOMALY_FRACTION`
 
-## Important current limitations
+Both are fractions between 0 and 1. Choose them with the validation set and quality-team input; never tune them on the held-out test set. Human inspector confirmation remains required.
 
-- No trained ForgeGuard checkpoint is included.
-- The dataset folders are templates and contain no training images.
-- The API does not persist images or inspection history.
-- The UI history and counters live only in the current browser session.
-- The component profile is recorded as metadata; the initial detector is one mixed-category model rather than six profile-specific models.
-- The initial detector uses one class (`defect_region`), not a detailed scratch/crack/dent taxonomy. More defect classes require additional labelled examples.
-- PASS / REVIEW / REJECT thresholds require validation on representative data. A no-detection output is not proof that a part is defect-free.
-- A human quality inspector must confirm production disposition.
+## Current limitations
+
+- No trained ForgeGuard semantic checkpoint is committed.
+- The dataset scripts are committed, but the generated dataset is local and is not in Git.
+- VisA is a 12-subset research benchmark, not broad proof of support for every metal, automotive, or plastic component.
+- The component profile is metadata; the initial model is one mixed-category binary segmenter, not six separate models.
+- API images and inspection records are not persisted.
+- Detailed defect-type classification (scratch, crack, dent, corrosion, etc.) is not yet implemented.
+- No production acceptance decision should rely solely on this prototype.
