@@ -3,7 +3,7 @@
 ## 1. Project summary
 
 **Project type:** Portfolio-level industrial web application  
-**Primary focus now:** CSS design system and responsive frontend styling (Phase 2)  
+**Primary focus now:** vanilla JavaScript interactions (Phase 3, in progress)  
 **Working product name:** ForgeGuard  
 **Core users:** Production operators, quality inspectors, and quality managers
 
@@ -217,7 +217,7 @@ A reasonable part-time portfolio plan is approximately 10–12 weeks; adjust to 
 |---|---|---|
 | 1. HTML foundation | Semantic pages, navigation, forms, tables | Static HTML prototype |
 | 2. CSS design (completed) | Responsive industrial dashboard, component styles | Shared styled frontend |
-| 3. JavaScript | Validation, previews, report filters, API client | Interactive frontend prototype |
+| 3. JavaScript (in progress) | Client-side validation, image previews, report filters; API client remains future work | Interactive frontend prototype |
 | 4. Backend | Spring Boot, MySQL, authentication, report CRUD | Persisted application |
 | 5. AI service | Dataset preparation, model training, FastAPI inference | Tested AI endpoint |
 | 6. Integration | Connect upload, inference, review workflow | End-to-end MVP |
@@ -261,7 +261,7 @@ A reasonable part-time portfolio plan is approximately 10–12 weeks; adjust to 
 
 The forms do not save data, the sign-in page does not authenticate users, the report filters do not filter records, the dashboard metrics are static, and no image is analyzed by AI. These are planned for later phases and should not be presented as working features yet.
 
-## 15. Phase 2 — CSS design system (current)
+## 15. Phase 2 — CSS design system (completed)
 
 ### Stylesheet created
 
@@ -304,9 +304,42 @@ All numbers remain static demonstration values. The page does not query a databa
 
 ### Phase 2 boundary
 
-This phase changes presentation only. Forms remain non-persistent, report filters are still structural, sign-in and registration do not authenticate users, dashboard values remain illustrative, and AI inference is not connected.
+Phase 2 changed presentation only. The subsequent Phase 3 work adds browser-side interactions, but forms remain non-persistent, sign-in and registration do not authenticate users, dashboard values remain illustrative, and AI inference is not connected.
 
-## 16. Running the repository version
+## 16. Phase 3 — Vanilla JavaScript interactions (in progress)
+
+### Script created
+
+- `docs/app.js` — framework-free browser interaction layer loaded with `defer` on all six HTML pages.
+- The script initializes only the feature modules whose page elements exist, so shared code can safely run across the site.
+
+### Implemented browser interactions
+
+- **Defect report filters:** search report ID, product, batch, or row text; filter by workflow status and severity; update the visible-row count; show an empty state; and clear all filters.
+- **Image previews:** display selected PNG, JPEG, and WebP images locally using temporary object URLs.
+- **Client-side file checks:** allow up to five images, at 5 MB per image, and provide visible feedback for unsupported types or oversized selections.
+- **Registration validation:** compare password and confirmation fields and provide a browser validity message when they differ.
+- **Demo form handling:** use native browser constraints, then show explicit feedback explaining that submission, sign-in, and account creation are not connected.
+
+### Phase 3 checklist
+
+- [x] Add a shared vanilla JavaScript entry point.
+- [x] Load the script on all six HTML pages without a framework.
+- [x] Implement client-side search and status/severity filtering for sample defect rows.
+- [x] Add a clear-filters action and accessible result count.
+- [x] Add local image previews and client-side file checks.
+- [x] Add password-confirmation validation.
+- [x] Add honest demo-only feedback for report, sign-in, and registration forms.
+- [x] Run a JavaScript syntax check.
+- [ ] Manually test interactions in desktop and mobile browsers.
+- [ ] Add automated browser tests.
+- [ ] Build the API client after the Spring Boot endpoints are available.
+
+### Phase 3 boundary and safety
+
+All interactions run in the user's browser against static HTML and fictional sample data. Report filters do not query a backend. Image previews do not upload files; the 5-image and 5 MB checks are user-experience checks, not server-side security controls. Forms do not create reports or accounts, and no credentials are sent or stored. Server-side validation, authorization, upload inspection, persistence, and audit logging must be implemented in the backend before real factory information is used.
+
+## 17. Running the repository version
 
 The repository is organized for GitHub Pages publishing. The six static HTML pages live in `docs/`, which is the configured publishing directory.
 
