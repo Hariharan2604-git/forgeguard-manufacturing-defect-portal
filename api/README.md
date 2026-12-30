@@ -47,7 +47,7 @@ The health route stays available if weights are missing. It reports `model_loade
 
 ## 4. Connect the website
 
-Open the GitHub Pages Vision Inspection page over HTTPS, or serve the `docs/` folder locally. Set the inference endpoint field to `http://127.0.0.1:8000` and select **Check service**.
+For a local webcam test, open a second terminal in the repository root and run `python3 -m http.server 5500 --directory docs`, then open `http://localhost:5500/vision-inspection.html`. You can also open the GitHub Pages Vision Inspection page over HTTPS. Set the inference endpoint field to `http://127.0.0.1:8000` and select **Check service**.
 
 The browser must grant webcam permission. `getUserMedia()` requires a secure context such as HTTPS or localhost. The API also needs the frontend origin in `FORGEGUARD_CORS_ORIGINS`.
 
