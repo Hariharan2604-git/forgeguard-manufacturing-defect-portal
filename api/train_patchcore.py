@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import torch
 from anomalib.data import Folder
 from anomalib.data.utils import TestSplitMode, ValSplitMode
 from anomalib.engine import Engine
@@ -60,6 +61,8 @@ def main() -> None:
         raise ValueError("--coreset-ratio must be between 0.001 and 1.0.")
     if args.num_neighbors < 1:
         raise ValueError("--num-neighbors must be positive.")
+    if args.device == "mps" and not torch.backends.mps.is_available():
+        raise RuntimeError("Apple MPS is not available in this Python environment. Rerun with --device cpu.")
 
     dataset_root = Path(args.dataset).expanduser().resolve()
     category_root = dataset_root / args.category
