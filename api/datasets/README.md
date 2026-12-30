@@ -131,7 +131,31 @@ python api/preview_semantic_predictions.py \
 
 The output shows the original image, ground-truth mask overlay, and predicted mask overlay. It prints sampled foreground precision, recall, IoU, Dice, and the number of selected images with no predicted defect pixels. This is a diagnostic sample, not a benchmark result. Use the validation per-class metrics for full-split evaluation.
 
-## 7. Train the YOLO26 semantic model
+## 7. Establish the full YOLO validation baseline
+
+The earlier `preview_semantic_predictions.py` samples a small number of images for visual inspection. It is not a full-split benchmark. Evaluate every validation image before comparing architectures:
+
+```bash
+python api/evaluate_semantic_validation.py \
+  --model runs/semantic/runs/forgeguard-semantic/visa-semantic-weighted-pilot/weights/best.pt \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --split val \
+  --imgsz 512 \
+  --batch 2 \
+  --device mps \
+  --output runs/forgeguard-benchmark/yolo-weighted
+```
+
+The script processes all 973 validation images and writes:
+
+- `summary.json` — micro pixel metrics and category-macro metrics;
+- `per_category.csv` — defect precision/recall/IoU/Dice, background IoU, pixel accuracy, image AUROC/AP per object subset;
+- `per_image.csv` — ground-truth label, predicted defect-area fraction, pixel confusion counts, and per-image IoU;
+- `predicted_masks/` — binary predicted PNG masks.
+
+Image AUROC/AP use the predicted defect-area fraction as an image-level ranking score. Pixel metrics use hard class maps; this script does **not** claim pixel AUROC because the semantic prediction interface returns class IDs rather than calibrated pixel probabilities. The official test split is deliberately unavailable in this script.
+
+## 8. Train the YOLO26 semantic model
 
 Install dependencies from the repository root:
 
@@ -171,7 +195,70 @@ python api/train_semantic.py \
 
 The training script defaults to `yolo26n-sem-ade20k.pt`, a small YOLO26 semantic segmentation checkpoint pretrained on ADE20K. You can override it with `--weights yolo26n-sem.pt`. Ultralytics downloads model weights on first use. The converter output and the dataset YAML use two pixel classes: background and defect region. The `--cls-pw` option applies pixel-frequency class weighting; start with 0.25 for sparse anomaly pixels and compare per-class validation results. A larger value is not automatically better.
 
-## 8. Evaluate the held-out test split
+## 9. Benchmark normal-only PatchCore
+
+PatchCore is a complementary one-class anomaly detector. It builds a memory bank from **normal training images only**, then returns image anomaly scores and pixel-level anomaly maps by comparing test patches with that normal memory bank. See the [Anomalib PatchCore documentation](https://anomalib.readthedocs.io/en/stable/markdown/guides/reference/models/image/patchcore.html).
+
+ForgeGuard runs PatchCore **one VisA category at a time**. This category-specific setup is not a single universal component model; it provides a fair per-category baseline against the mixed-category YOLO semantic model.
+
+### 9.1 Prepare category-specific folders
+
+The preparation script creates symlinked category folders (with a copy fallback) and does not duplicate the image archive:
+
+```bash
+python api/datasets/prepare_patchcore_folders.py \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --output api/datasets/forgeguard-patchcore-data
+```
+
+It places only normal `train` images in each category's PatchCore training folder. Validation and test folders contain normal images, anomalous images, and their corresponding masks. Anomalous training rows from the two-class VisA split are intentionally excluded from PatchCore fitting.
+
+### 9.2 Create an isolated Anomalib environment
+
+Keep PatchCore dependencies separate from the existing YOLO/FastAPI `.venv`:
+
+```bash
+python3 -m venv .venv-patchcore
+source .venv-patchcore/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r api/requirements-patchcore.txt
+python -c "import torch, anomalib; print('Anomalib:', anomalib.__version__); print('MPS available:', torch.backends.mps.is_available())"
+```
+
+Anomalib 2.9.0 requires Python 3.11 or newer; the repository environment uses Python 3.13.9. On Apple Silicon, use `--device mps` if the MPS check is true. If Anomalib/Lightning reports an MPS-specific unsupported operation, rerun with `--device cpu`; do not change the YOLO environment.
+
+### 9.3 Run one-category pilot first
+
+Start with the candle subset:
+
+```bash
+python api/train_patchcore.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category candle \
+  --device mps \
+  --batch-size 4 \
+  --workers 0 \
+  --coreset-ratio 0.05
+```
+
+The script trains the memory bank on normal training images and evaluates only on the candle validation split. It writes `validation_metrics.json` and a Lightning checkpoint under `runs/forgeguard-patchcore/candle/`. It does not read the official test split.
+
+If the candle pilot succeeds, repeat for all 12 categories:
+
+```bash
+for category in candle capsules cashew chewinggum fryum macaroni1 macaroni2 pcb1 pcb2 pcb3 pcb4 pipe_fryum; do
+  python api/train_patchcore.py \
+    --dataset api/datasets/forgeguard-patchcore-data \
+    --category "$category" \
+    --device mps --batch-size 4 --workers 0 --coreset-ratio 0.05 || break
+done
+```
+
+For a first benchmark, keep the backbone, input preprocessing, coreset ratio, and evaluation split fixed across categories. Record category-level image AUROC, pixel AUROC, image/pixel F1, and AUPRO when the Anomalib evaluator exposes them. Do not compare only image accuracy: localization metrics matter for this project.
+
+The VisA test split must stay untouched while selecting the YOLO or PatchCore approach. After validation-based model selection and threshold design are frozen, run one final held-out test evaluation and record it separately.
+
+## 10. Evaluate the held-out test split
 
 Do not use the test split to choose epochs or tune thresholds. Once a model has been selected using validation results, evaluate the frozen checkpoint once on the held-out test split:
 
@@ -192,7 +279,7 @@ After model selection and review, install the checkpoint for the local API:
 cp runs/forgeguard-semantic/visa-semantic-baseline/weights/best.pt models/forgeguard-semantic-best.pt
 ```
 
-## 9. Run the API and connect the Vision QC page
+## 11. Run the API and connect the Vision QC page
 
 From the repository root:
 
@@ -213,7 +300,7 @@ python3 -m http.server 5500 --directory docs
 
 Open `http://localhost:5500/vision-inspection.html`, set the endpoint to `http://127.0.0.1:8000`, and select **Check service**.
 
-## 10. Decision thresholds and safety
+## 12. Decision thresholds and safety
 
 PASS/REJECT area thresholds are intentionally **not configured by default**. Without thresholds, the API returns `REVIEW` even when the predicted anomaly mask is empty. This avoids interpreting a model's no-defect output as a guarantee that a part is defect-free.
 
@@ -224,11 +311,11 @@ Only after representative validation should you set both environment variables:
 
 They are fractions from 0 to 1, not percentages. Choose them using the validation set, review false positives and false negatives, and confirm the policy with a quality inspector. Do not tune on the held-out test split. Model output remains advisory and must not be used as the sole production acceptance or safety control.
 
-## 11. Target factory data
+## 13. Target factory data
 
 VisA contains consumer objects and electronic assemblies, not all component families in ForgeGuard's UI. Before deployment, collect normal and defective images from the intended metal, machined, automotive, electronic, and plastic components using the actual camera, fixtures, lighting, and production environment. Label pixel masks consistently and keep physical parts or production batches separated between training, validation, and test.
 
-## 12. Previous detection baseline
+## 14. Previous detection baseline
 
 The earlier box-based experiment is retained for comparison:
 
