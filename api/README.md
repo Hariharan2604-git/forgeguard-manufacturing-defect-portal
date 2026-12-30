@@ -269,3 +269,19 @@ The diagnostic script now also writes `error_case_anomaly_maps.jpg`, containing 
 #### Corrected native-resolution diagnostic — 30 December 2026
 
 The diagnostic now (1) bilinearly resizes continuous anomaly scores to each original image/mask size before applying candidate thresholds, (2) evaluates 50 validation score quantiles instead of the former 9-point coarse sweep, and (3) uses a shared validation-wide robust heatmap scale so colors are comparable across images in the category. It also records raw map dimensions, native image dimensions and per-map score ranges in `per_image.csv`, and writes these interpolation/normalization settings into `threshold_diagnostics.json`. Previous threshold-sweep F1 results are superseded; rerun PCB2 diagnostics before drawing conclusions about whether thresholding can resolve the low pixel F1.
+
+#### PCB2 corrected native-resolution threshold sweep — 31 December 2026
+
+The corrected diagnostic completed with bilinear upsampling of continuous anomaly scores to native image/mask resolution before thresholding, 50 candidate quantiles, and a shared validation-wide heatmap score scale.
+
+Best of the 50 validation-only candidates:
+- Threshold: 0.3588595359
+- Pixel F1: 0.0352130600
+- Precision: 0.0180142137 (1.80%)
+- Recall: 0.7779750832 (77.80%)
+
+Shared heatmap display range: q01 = 0.16174694896; q99.5 = 0.49111872911. The selected threshold is a validation-only diagnostic, not a deployment threshold. The result shows a recall/precision trade-off but does not yield acceptable mask quality: approximately 98.2% of predicted-positive pixels are false positives at this operating point. It does not improve the earlier default post-processor micro F1 of 0.048595. The earlier nine-point low-resolution sweep result is superseded.
+
+Visual review of the shared-scale focused contact sheet suggests that some strong normal-image activations occur near board boundaries or on surrounding grey background, while several anomalous images show weak, diffuse, or spatially displaced activations. This supports testing background/ROI sensitivity, but is not proof of the root cause.
+
+Next investigation: assess PCB foreground ROI versus background anomaly-score distributions on native images, quantify false-positive pixels inside and outside the PCB region, verify mask registration, and then compare a controlled ROI-only diagnostic against the full-frame baseline. Any ROI detector must be derived without using defect masks as input. Do not train or choose a deployment threshold using the official test split.
