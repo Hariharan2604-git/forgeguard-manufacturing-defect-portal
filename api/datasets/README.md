@@ -379,3 +379,8 @@ This writes `validation_anomaly_maps.jpg`, `per_image.csv`, and `threshold_diagn
 The PCB2 diagnostic first failed because Lightning checkpoint restoration found a mismatch between the model's saved custom evaluator and the evaluator reconstructed by the diagnostic script. The repository now centralizes the exact metric configuration in `api/patchcore_metrics.py`. Both `train_patchcore.py` and `diagnose_patchcore_validation.py` call `build_patchcore_evaluator()`, keeping validation/test metric modules and ordering consistent. The diagnostic Engine also keeps checkpointing enabled to match Anomalib's default `ModelCheckpoint` callback.
 
 After pulling the changes, rerun the PCB2 diagnostic using the existing checkpoint. No retraining is required unless checkpoint restoration or prediction fails for a new, separately identified reason.
+
+
+#### PCB2 diagnostic normal-mask handling
+
+The visualization diagnostic now handles VisA `val/good` images that have no stored PNG mask by using an all-zero ground-truth mask at the original image dimensions. A missing mask for a `val/bad` anomaly image remains a hard error. The category label is derived from the `good`/`bad` validation folder, not inferred from whether the mask happens to contain foreground pixels. This is necessary because normal VisA samples may legitimately omit mask files.
