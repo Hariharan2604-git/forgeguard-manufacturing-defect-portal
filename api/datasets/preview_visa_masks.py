@@ -175,8 +175,8 @@ def main() -> None:
             right_y = panel_y + (panel_h - overlay_preview.height) // 2
             sheet.paste(overlay_preview, (right_x, right_y))
             draw.rectangle((right_x, right_y, right_x + overlay_preview.width - 1,
-                            right_y + overlay_preview.height - 1), outline="#ff4d5a", width=2)
-            draw.text((right_x, y0 + tile_height - 31), "MASK OVERLAY + ENCLOSING BOX",
+                            right_y + overlay_preview.height - 1), outline="#6e8797", width=2)
+            draw.text((right_x, y0 + tile_height - 31), "YELLOW MASK + INNER RED YOLO BOX",
                       fill="#ffb5aa", font=small_font)
         else:
             normal_count += 1
