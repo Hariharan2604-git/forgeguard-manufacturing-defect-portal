@@ -1,0 +1,444 @@
+"""Inspect PatchCore raw anomaly maps and thresholded masks on validation data.
+
+This diagnostic reads ONLY the selected category's validation split. It runs
+the saved PatchCore checkpoint through Anomalib Engine.predict, exports a
+contact sheet (original / ground truth / raw heatmap / default mask), and
+computes a validation-only pixel-F1 threshold sweep. The sweep is exploratory:
+do not treat the best validation threshold/F1 as an unbiased test result.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+from pathlib import Path
+from typing import Any, Iterator
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from anomalib.data import Folder
+from anomalib.data.utils import TestSplitMode, ValSplitMode
+from anomalib.engine import Engine
+from anomalib.models import Patchcore
+
+
+def to_numpy(value: Any) -> np.ndarray | None:
+    if value is None:
+        return None
+    if hasattr(value, "detach"):
+        value = value.detach().cpu().numpy()
+    return np.asarray(value)
+
+
+def iter_batches(value: Any) -> Iterator[Any]:
+    """Handle Anomalib's flat or nested list return shape."""
+    if value is None:
+        return
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            yield from iter_batches(item)
+        return
+    if isinstance(value, dict):
+        # A mapping may itself be a single prediction batch.
+        if "anomaly_map" in value or "pred_mask" in value:
+            yield value
+        else:
+            for item in value.values():
+                yield from iter_batches(item)
+        return
+    if hasattr(value, "anomaly_map") or hasattr(value, "pred_mask"):
+        yield value
+
+
+def field(batch: Any, name: str) -> Any:
+    if isinstance(batch, dict):
+        return batch.get(name)
+    return getattr(batch, name, None)
+
+
+def split_batch(value: Any, batch_size: int, field_name: str) -> list[np.ndarray]:
+    arr = to_numpy(value)
+    if arr is None:
+        raise RuntimeError("Prediction batch is missing required field {!r}.".format(field_name))
+    arr = np.squeeze(arr)
+    if batch_size == 1 and arr.ndim in (2, 3):
+        if arr.ndim == 2:
+            return [arr]
+        if arr.shape[0] == 1:
+            return [arr[0]]
+    if arr.ndim == 2 and batch_size == 1:
+        return [arr]
+    if arr.shape[0] != batch_size:
+        raise RuntimeError(
+            "Field {!r} has shape {} but batch has {} paths.".format(field_name, arr.shape, batch_size)
+        )
+    return [np.squeeze(arr[index]) for index in range(batch_size)]
+
+
+def get_font(size: int) -> ImageFont.ImageFont:
+    for path in (
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ):
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def fit_image(image: Image.Image, width: int, height: int) -> Image.Image:
+    image = image.convert("RGB")
+    scale = min(width / image.width, height / image.height)
+    size = (max(1, int(round(image.width * scale))), max(1, int(round(image.height * scale))))
+    return image.resize(size, Image.Resampling.LANCZOS)
+
+
+def heatmap_overlay(original: Image.Image, anomaly_map: np.ndarray) -> Image.Image:
+    base_image = original.convert("RGB")
+    width, height = base_image.size
+    amap = Image.fromarray(anomaly_map.astype(np.float32), mode="F").resize(
+        (width, height), Image.Resampling.BILINEAR
+    )
+    values = np.asarray(amap, dtype=np.float32)
+    finite = values[np.isfinite(values)]
+    if finite.size == 0:
+        normalized = np.zeros_like(values, dtype=np.float32)
+    else:
+        low = float(np.min(finite))
+        high = float(np.max(finite))
+        normalized = np.clip((values - low) / max(high - low, 1e-12), 0, 1)
+    # A compact blue -> yellow -> red heat palette without matplotlib.
+    stops = [
+        (0.0, (20, 55, 130)),
+        (0.35, (25, 180, 210)),
+        (0.65, (245, 220, 65)),
+        (1.0, (210, 35, 45)),
+    ]
+    heat = np.zeros((height, width, 3), dtype=np.uint8)
+    for idx in range(len(stops) - 1):
+        lo, c0 = stops[idx]
+        hi, c1 = stops[idx + 1]
+        mask = (normalized >= lo) & (normalized <= hi)
+        t = ((normalized[mask] - lo) / (hi - lo))[:, None]
+        heat[mask] = (np.asarray(c0) * (1 - t) + np.asarray(c1) * t).astype(np.uint8)
+    overlay = np.asarray(base_image).astype(np.float32) * 0.48 + heat.astype(np.float32) * 0.52
+    return Image.fromarray(np.clip(overlay, 0, 255).astype(np.uint8), mode="RGB")
+
+
+def mask_overlay(original: Image.Image, mask: np.ndarray, color: tuple[int, int, int]) -> Image.Image:
+    base = np.asarray(original.convert("RGB")).copy()
+    mask_image = Image.fromarray((mask.astype(np.uint8) * 255), mode="L").resize(
+        (base.shape[1], base.shape[0]), Image.Resampling.NEAREST
+    )
+    selected = np.asarray(mask_image) > 0
+    tint = np.asarray(color, dtype=np.float32)
+    base[selected] = np.clip(base[selected].astype(np.float32) * 0.42 + tint * 0.58, 0, 255).astype(np.uint8)
+    return Image.fromarray(base, mode="RGB")
+
+
+def binary_counts(predicted: np.ndarray, truth: np.ndarray) -> tuple[int, int, int, int]:
+    pred = predicted.astype(bool)
+    gt = truth.astype(bool)
+    tp = int(np.logical_and(pred, gt).sum())
+    fp = int(np.logical_and(pred, ~gt).sum())
+    fn = int(np.logical_and(~pred, gt).sum())
+    tn = int(np.logical_and(~pred, ~gt).sum())
+    return tp, fp, fn, tn
+
+
+def f1_from_counts(tp: int, fp: int, fn: int) -> float:
+    denominator = 2 * tp + fp + fn
+    return float(2 * tp / denominator) if denominator else 0.0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Visualize PatchCore validation heatmaps and diagnose mask thresholds.")
+    parser.add_argument("--dataset", default="api/datasets/forgeguard-patchcore-data")
+    parser.add_argument("--category", required=True, help="e.g. pcb2")
+    parser.add_argument("--checkpoint", help="Defaults to runs/forgeguard-patchcore/<category>/patchcore.ckpt")
+    parser.add_argument("--device", choices=("mps", "cpu"), default="mps")
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=0)
+    parser.add_argument("--samples-per-class", type=int, default=12)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--output", help="Defaults to runs/forgeguard-patchcore/<category>/diagnostics")
+    args = parser.parse_args()
+
+    root = Path(args.dataset).expanduser().resolve()
+    category_root = root / args.category
+    checkpoint = Path(args.checkpoint).expanduser().resolve() if args.checkpoint else (
+        Path("runs/forgeguard-patchcore") / args.category / "patchcore.ckpt"
+    ).resolve()
+    output = Path(args.output).expanduser().resolve() if args.output else (
+        Path("runs/forgeguard-patchcore") / args.category / "diagnostics"
+    ).resolve()
+
+    required = [
+        category_root / "train" / "good",
+        category_root / "val" / "good",
+        category_root / "val" / "bad",
+        category_root / "val" / "ground_truth",
+    ]
+    for path in required:
+        if not path.is_dir():
+            raise FileNotFoundError("Required validation folder missing: {}".format(path))
+    if not checkpoint.is_file():
+        raise FileNotFoundError("PatchCore checkpoint not found: {}".format(checkpoint))
+    if args.batch_size < 1 or args.workers < 0 or args.samples_per_class < 1:
+        raise ValueError("batch-size and samples-per-class must be positive; workers cannot be negative.")
+
+    datamodule = Folder(
+        name="forgeguard_visa_{}_diagnostics".format(args.category),
+        root=category_root,
+        normal_dir="train/good",
+        normal_test_dir="val/good",
+        abnormal_dir="val/bad",
+        mask_dir="val/ground_truth",
+        train_batch_size=args.batch_size,
+        eval_batch_size=args.batch_size,
+        num_workers=args.workers,
+        test_split_mode=TestSplitMode.FROM_DIR,
+        val_split_mode=ValSplitMode.SAME_AS_TEST,
+        seed=args.seed,
+    )
+    datamodule.setup()
+    test_loader = datamodule.test_dataloader()
+
+    model = Patchcore(
+        backbone="wide_resnet50_2",
+        layers=["layer2", "layer3"],
+        pre_trained=True,
+        coreset_sampling_ratio=0.05,
+        num_neighbors=9,
+        precision="float32",
+    )
+    engine = Engine(
+        accelerator=args.device,
+        devices=1,
+        default_root_dir=str(output),
+        logger=False,
+        enable_checkpointing=False,
+    )
+
+    print("PatchCore validation diagnostics")
+    print("Category:", args.category)
+    print("Checkpoint:", checkpoint)
+    print("Device:", args.device)
+    print("Validation normal images:", len(list((category_root / "val" / "good").glob("*"))))
+    print("Validation anomaly images:", len(list((category_root / "val" / "bad").glob("*"))))
+    print("Held-out test split: NOT USED")
+    print("Running Anomalib Engine.predict on the validation test_dataloader...")
+
+    predictions = engine.predict(
+        model=model,
+        dataloaders=test_loader,
+        ckpt_path=str(checkpoint),
+        return_predictions=True,
+    )
+    batches = list(iter_batches(predictions))
+    if not batches:
+        raise RuntimeError(
+            "Anomalib returned no prediction batches. Check the checkpoint and Anomalib version."
+        )
+
+    records: list[dict[str, Any]] = []
+    for batch in batches:
+        paths_value = field(batch, "image_path")
+        if paths_value is None:
+            raise RuntimeError("Prediction batches did not include image_path.")
+        if isinstance(paths_value, (str, Path)):
+            image_paths = [str(paths_value)]
+        else:
+            image_paths = [str(path) for path in paths_value]
+
+        batch_size = len(image_paths)
+        anomaly_maps = split_batch(field(batch, "anomaly_map"), batch_size, "anomaly_map")
+        default_masks = split_batch(field(batch, "pred_mask"), batch_size, "pred_mask")
+
+        for index, image_path_text in enumerate(image_paths):
+            image_path = Path(image_path_text)
+            mask_path = category_root / "val" / "ground_truth" / (image_path.stem + ".png")
+            if not mask_path.is_file():
+                raise FileNotFoundError("Ground-truth mask missing for {}: {}".format(image_path, mask_path))
+
+            with Image.open(mask_path) as mask_image:
+                truth_image = mask_image.convert("L")
+                truth = np.asarray(truth_image) > 0
+
+            anomaly_map = anomaly_maps[index].astype(np.float32)
+            default_mask = default_masks[index] > 0
+            if anomaly_map.ndim != 2 or default_mask.ndim != 2:
+                raise RuntimeError(
+                    "Expected 2D anomaly map and mask. Got map {}, mask {} for {}".format(
+                        anomaly_map.shape, default_mask.shape, image_path
+                    )
+                )
+            if default_mask.shape != truth.shape:
+                default_mask = np.asarray(
+                    Image.fromarray(default_mask.astype(np.uint8) * 255, mode="L").resize(
+                        (truth.shape[1], truth.shape[0]), Image.Resampling.NEAREST
+                    )
+                ) > 0
+
+            with Image.open(image_path) as image:
+                original = image.convert("RGB")
+
+            tp, fp, fn, tn = binary_counts(default_mask, truth)
+            label = "anomaly" if truth.any() else "normal"
+            records.append({
+                "category": args.category,
+                "filename": image_path.name,
+                "image_path": str(image_path),
+                "label": label,
+                "image_score": float(np.max(anomaly_map)),
+                "gt_pixels": int(truth.sum()),
+                "default_pred_pixels": int(default_mask.sum()),
+                "default_tp": tp,
+                "default_fp": fp,
+                "default_fn": fn,
+                "default_tn": tn,
+                "default_pixel_f1": f1_from_counts(tp, fp, fn),
+                "anomaly_map": anomaly_map,
+                "truth": truth,
+                "default_mask": default_mask,
+                "original": original,
+            })
+
+    # Global default post-processor mask metrics.
+    default_tp = sum(row["default_tp"] for row in records)
+    default_fp = sum(row["default_fp"] for row in records)
+    default_fn = sum(row["default_fn"] for row in records)
+    default_f1 = f1_from_counts(default_tp, default_fp, default_fn)
+
+    # Validation-only threshold sweep: diagnostic only, not unbiased performance.
+    finite_values = np.concatenate([
+        row["anomaly_map"][np.isfinite(row["anomaly_map"])].ravel()
+        for row in records if np.isfinite(row["anomaly_map"]).any()
+    ])
+    quantiles = [0.80, 0.85, 0.90, 0.925, 0.95, 0.975, 0.99, 0.995, 0.999]
+    thresholds = sorted({float(np.quantile(finite_values, q)) for q in quantiles})
+    sweep: list[dict[str, float]] = []
+    for threshold in thresholds:
+        tp = fp = fn = 0
+        for row in records:
+            pred = row["anomaly_map"] >= threshold
+            truth = row["truth"]
+            if pred.shape != truth.shape:
+                pred = np.asarray(
+                    Image.fromarray(pred.astype(np.uint8) * 255, mode="L").resize(
+                        (truth.shape[1], truth.shape[0]), Image.Resampling.NEAREST
+                    )
+                ) > 0
+            one_tp, one_fp, one_fn, _ = binary_counts(pred, truth)
+            tp += one_tp
+            fp += one_fp
+            fn += one_fn
+        sweep.append({
+            "threshold": threshold,
+            "pixel_f1": f1_from_counts(tp, fp, fn),
+            "precision": float(tp / (tp + fp)) if tp + fp else 0.0,
+            "recall": float(tp / (tp + fn)) if tp + fn else 0.0,
+        })
+
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "per_image.csv").open("w", encoding="utf-8", newline="") as stream:
+        import csv
+        writer = csv.DictWriter(stream, fieldnames=[
+            "category", "filename", "label", "image_score", "gt_pixels",
+            "default_pred_pixels", "default_tp", "default_fp", "default_fn",
+            "default_tn", "default_pixel_f1",
+        ])
+        writer.writeheader()
+        for row in records:
+            writer.writerow({key: row[key] for key in writer.fieldnames})
+
+    summary = {
+        "category": args.category,
+        "split": "val",
+        "images": len(records),
+        "anomaly_images": sum(row["label"] == "anomaly" for row in records),
+        "normal_images": sum(row["label"] == "normal" for row in records),
+        "default_postprocessor_pixel_f1_micro": default_f1,
+        "default_tp": default_tp,
+        "default_fp": default_fp,
+        "default_fn": default_fn,
+        "threshold_sweep_validation_only": sweep,
+        "best_threshold_on_validation_only": max(sweep, key=lambda item: item["pixel_f1"]) if sweep else None,
+        "warning": "Threshold sweep is computed on the same validation split and is exploratory only. Do not report its best F1 as unbiased test performance or deploy the selected threshold without a separate calibration/held-out evaluation.",
+    }
+    with (output / "threshold_diagnostics.json").open("w", encoding="utf-8") as stream:
+        json.dump(summary, stream, indent=2)
+
+    # Stratified contact sheet: normal and anomalous samples, if present.
+    rng = random.Random(args.seed)
+    normal_rows = [row for row in records if row["label"] == "normal"]
+    anomaly_rows = [row for row in records if row["label"] == "anomaly"]
+    chosen = (
+        rng.sample(normal_rows, min(args.samples_per_class, len(normal_rows)))
+        + rng.sample(anomaly_rows, min(args.samples_per_class, len(anomaly_rows)))
+    )
+    chosen.sort(key=lambda row: (row["label"], row["filename"]))
+    cols = 2
+    tile_w, tile_h = 760, 250
+    panel_w, panel_h = 175, 175
+    sheet = Image.new("RGB", (cols * tile_w, max(1, (len(chosen) + cols - 1) // cols) * tile_h), "#0a1d2a")
+    draw = ImageDraw.Draw(sheet)
+    title_font = get_font(16)
+    caption_font = get_font(11)
+
+    for index, row in enumerate(chosen):
+        col, grid_row = index % cols, index // cols
+        x0, y0 = col * tile_w, grid_row * tile_h
+        draw.rectangle((x0 + 4, y0 + 4, x0 + tile_w - 4, y0 + tile_h - 4), fill="#112d3d", outline="#355568", width=2)
+        draw.text((x0 + 12, y0 + 8), "{} · {}".format(row["label"].upper(), row["filename"]), fill="#e6f0f5", font=title_font)
+        raw_heat = heatmap_overlay(row["original"], row["anomaly_map"])
+        gt_overlay = mask_overlay(row["original"], row["truth"], (245, 190, 35))
+        pred_overlay = mask_overlay(row["original"], row["default_mask"], (235, 55, 65))
+        panels = [
+            (row["original"], "ORIGINAL", x0 + 12),
+            (gt_overlay, "GROUND TRUTH", x0 + 198),
+            (raw_heat, "RAW ANOMALY MAP", x0 + 384),
+            (pred_overlay, "DEFAULT PRED MASK", x0 + 570),
+        ]
+        for image, caption, px in panels:
+            fitted = fit_image(image, panel_w, panel_h)
+            sheet.paste(fitted, (px, y0 + 34))
+            draw.rectangle((px, y0 + 34, px + fitted.width, y0 + 34 + fitted.height), outline="#7a93a1", width=1)
+            draw.text((px, y0 + 214), caption, fill="#d6e2e9", font=caption_font)
+        draw.text(
+            (x0 + 12, y0 + 232),
+            "score={:.4f}  GT px={}  default pred px={}  default F1={:.3f}".format(
+                row["image_score"], row["gt_pixels"], row["default_pred_pixels"], row["default_pixel_f1"]
+            ),
+            fill="#9bb0bd",
+            font=caption_font,
+        )
+
+    contact_path = output / "validation_anomaly_maps.jpg"
+    sheet.save(contact_path, quality=92)
+
+    print("\nPATCHCORE VALIDATION DIAGNOSTICS")
+    print("Category:", args.category)
+    print("Images:", len(records))
+    print("Anomaly images:", summary["anomaly_images"])
+    print("Normal images:", summary["normal_images"])
+    print("Default post-processor micro pixel F1:", "{:.6f}".format(default_f1))
+    print("Default TP / FP / FN:", default_tp, "/", default_fp, "/", default_fn)
+    print("\nVALIDATION-ONLY RAW MAP THRESHOLD SWEEP")
+    for row in sweep:
+        print(
+            "threshold={:.8f} pixel_f1={:.6f} precision={:.6f} recall={:.6f}".format(
+                row["threshold"], row["pixel_f1"], row["precision"], row["recall"]
+            )
+        )
+    print("\nContact sheet:", contact_path)
+    print("Threshold report:", output / "threshold_diagnostics.json")
+    print("Per-image report:", output / "per_image.csv")
+    print("Threshold sweep uses validation labels and is diagnostic only.")
+    print("Held-out test split was not read.")
+
+
+if __name__ == "__main__":
+    main()
