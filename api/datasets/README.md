@@ -115,7 +115,23 @@ open runs/forgeguard-semantic/semantic-mask-review.jpg
 
 The red overlay is the exact binary anomaly mask. Normal examples should have no red overlay. Inspect small defects and disconnected regions at full resolution as well as in the contact sheet.
 
-## 6. Train the YOLO26 semantic model
+## 6. Preview model predictions on validation images
+
+After a smoke test, compare the model output against validation ground truth:
+
+```bash
+python api/preview_semantic_predictions.py \
+  --model runs/semantic/runs/forgeguard-semantic/visa-semantic-smoke/weights/best.pt \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --split val \
+  --imgsz 512 \
+  --device mps \
+  --output runs/forgeguard-semantic/semantic-prediction-review.jpg
+```
+
+The output shows the original image, ground-truth mask overlay, and predicted mask overlay. It prints sampled foreground precision, recall, IoU, Dice, and the number of selected images with no predicted defect pixels. This is a diagnostic sample, not a benchmark result. Use the validation per-class metrics for full-split evaluation.
+
+## 7. Train the YOLO26 semantic model
 
 Install dependencies from the repository root:
 
@@ -135,7 +151,8 @@ python api/train_semantic.py \
   --batch 2 \
   --device mps \
   --workers 0 \
-  --name visa-semantic-smoke
+  --name visa-semantic-smoke \
+  --cls-pw 0.25
 ```
 
 If the smoke test completes and validation metrics are produced, review the saved plots and masks. Then run a longer experiment:
@@ -148,12 +165,13 @@ python api/train_semantic.py \
   --batch 2 \
   --device mps \
   --workers 0 \
-  --name visa-semantic-baseline
+  --name visa-semantic-baseline \
+  --cls-pw 0.25
 ```
 
-The training script defaults to `yolo26n-sem-ade20k.pt`, a small YOLO26 semantic segmentation checkpoint pretrained on ADE20K. You can override it with `--weights yolo26n-sem.pt`. Ultralytics downloads model weights on first use. The converter output and the dataset YAML use two pixel classes: background and defect region.
+The training script defaults to `yolo26n-sem-ade20k.pt`, a small YOLO26 semantic segmentation checkpoint pretrained on ADE20K. You can override it with `--weights yolo26n-sem.pt`. Ultralytics downloads model weights on first use. The converter output and the dataset YAML use two pixel classes: background and defect region. The `--cls-pw` option applies pixel-frequency class weighting; start with 0.25 for sparse anomaly pixels and compare per-class validation results. A larger value is not automatically better.
 
-## 7. Evaluate the held-out test split
+## 8. Evaluate the held-out test split
 
 Do not use the test split to choose epochs or tune thresholds. Once a model has been selected using validation results, evaluate the frozen checkpoint once on the held-out test split:
 
@@ -174,7 +192,7 @@ After model selection and review, install the checkpoint for the local API:
 cp runs/forgeguard-semantic/visa-semantic-baseline/weights/best.pt models/forgeguard-semantic-best.pt
 ```
 
-## 8. Run the API and connect the Vision QC page
+## 9. Run the API and connect the Vision QC page
 
 From the repository root:
 
@@ -195,7 +213,7 @@ python3 -m http.server 5500 --directory docs
 
 Open `http://localhost:5500/vision-inspection.html`, set the endpoint to `http://127.0.0.1:8000`, and select **Check service**.
 
-## 9. Decision thresholds and safety
+## 10. Decision thresholds and safety
 
 PASS/REJECT area thresholds are intentionally **not configured by default**. Without thresholds, the API returns `REVIEW` even when the predicted anomaly mask is empty. This avoids interpreting a model's no-defect output as a guarantee that a part is defect-free.
 
@@ -206,11 +224,11 @@ Only after representative validation should you set both environment variables:
 
 They are fractions from 0 to 1, not percentages. Choose them using the validation set, review false positives and false negatives, and confirm the policy with a quality inspector. Do not tune on the held-out test split. Model output remains advisory and must not be used as the sole production acceptance or safety control.
 
-## 10. Target factory data
+## 11. Target factory data
 
 VisA contains consumer objects and electronic assemblies, not all component families in ForgeGuard's UI. Before deployment, collect normal and defective images from the intended metal, machined, automotive, electronic, and plastic components using the actual camera, fixtures, lighting, and production environment. Label pixel masks consistently and keep physical parts or production batches separated between training, validation, and test.
 
-## 11. Previous detection baseline
+## 12. Previous detection baseline
 
 The earlier box-based experiment is retained for comparison:
 
