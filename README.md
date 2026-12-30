@@ -1,71 +1,172 @@
-# ForgeGuard — AI-Based Manufacturing Defect Reporting Portal
+# ForgeGuard
 
-Portfolio project: an industrial web portal prototype for reporting and tracking manufacturing defects, with AI-assisted image classification planned for a later phase.
+### Manufacturing Defect Reporting & Quality Intelligence Portal
 
-## Phase 1 status
+[![HTML5](https://img.shields.io/badge/HTML5-semantic%20markup-E34F26?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
+[![GitHub Pages](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-222222?logo=githubpages)](https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/)
+[![Project Stage](https://img.shields.io/badge/Stage-Phase%201%20Prototype-blue)](PROJECT_BLUEPRINT.md)
+[![Repository](https://img.shields.io/badge/Repository-Public-181717?logo=github)](https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal)
 
-This release is the HTML-only prototype. It includes six pages in `docs/`:
+**ForgeGuard** is a portfolio project exploring how a centralized web application can help manufacturing teams capture product defects, organize inspection evidence, and track quality-review workflows. AI-assisted image classification is part of the proposed roadmap; it is not implemented in the current release.
 
-- `index.html` — landing page and workflow
-- `login.html` — employee sign-in structure
-- `register.html` — employee registration structure
-- `dashboard.html` — illustrative quality metrics and recent reports
-- `report-defect.html` — defect reporting form and image upload field
-- `defect-reports.html` — report table and filter controls
+<p align="center">
+  <a href="https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/"><strong>Open the live prototype →</strong></a>
+</p>
 
-Forms are not connected to a backend, authentication is not active, sample dashboard data is illustrative, filters are not functional, and AI image analysis is not implemented yet. Do not enter real employee, customer, or factory-confidential information into this prototype.
+---
 
-## Run locally in Visual Studio Code
+## Project overview
 
-1. Extract the project ZIP.
-2. In VS Code, choose **File → Open Folder** and select the extracted `ForgeGuard_Publish_Ready` folder.
-3. Open `docs/index.html`.
-4. Recommended: install the **Live Server** extension, right-click `docs/index.html`, and choose **Open with Live Server**.
-5. Without an extension, open the VS Code terminal at the project root and run:
+Manufacturing defects need consistent reporting and traceable follow-up. When observations are recorded through disconnected spreadsheets, paper forms, or informal messages, important production context and visual evidence can be difficult to organize.
+
+ForgeGuard is designed around a structured reporting workflow. An operator records a defect with product and production details, a quality inspector reviews the evidence, and a quality team tracks corrective action through resolution.
+
+The current release is the **HTML foundation (Phase 1)**. It provides the page structure and sample workflows that will be developed into a styled, interactive application in later phases.
+
+## Current release: what works today
+
+| Area | Current state |
+|---|---|
+| Landing page and navigation | HTML pages and links are available |
+| Employee sign-in and registration | Form structures only; no authentication |
+| Defect submission | Form structure and image-file input; no data persistence |
+| Quality dashboard | Static illustrative metrics and sample records |
+| Defect reports | Static table and filter-form structure; filters are not functional |
+| AI image inspection | Planned; no model or inference endpoint is connected |
+| Backend and database | Planned; no API or database is connected |
+
+> **Prototype notice:** This is currently a static HTML prototype. Do not enter real employee, customer, or confidential factory information. Forms do not submit records to a server, sample metrics are illustrative, and AI predictions are not available.
+
+## Pages included
+
+The published website is served from the repository's `docs/` directory.
+
+| Page | File | Purpose |
+|---|---|---|
+| Home | [index.html](docs/index.html) | Introduces ForgeGuard and the proposed workflow |
+| Dashboard | [dashboard.html](docs/dashboard.html) | Shows illustrative quality metrics and recent reports |
+| Report a defect | [report-defect.html](docs/report-defect.html) | Defines the structured defect-report form |
+| Defect reports | [defect-reports.html](docs/defect-reports.html) | Shows the report-list and filter layout |
+| Sign in | [login.html](docs/login.html) | Defines the employee sign-in form |
+| Registration | [register.html](docs/register.html) | Defines the employee registration form |
+
+## Proposed workflow
+
+1. **Report** — an operator records product, batch, production-line, defect, and image details.
+2. **Analyze** — a future AI service may suggest a defect class for supported images.
+3. **Review** — a quality inspector verifies or corrects the suggestion.
+4. **Resolve** — the responsible team records corrective action and updates the report status.
+
+AI output is intended to support inspection, not replace human quality decisions.
+
+## Proposed architecture
+
+The architecture below is the target design, not the current deployed implementation.
+
+```mermaid
+flowchart TD
+    A["Operator / Quality Inspector"] --> B["Web Frontend<br/>HTML · CSS · JavaScript"]
+    B --> C["Spring Boot REST API"]
+    C --> D[("MySQL Database")]
+    C --> E["Python FastAPI AI Service"]
+    E --> F["Image Classification Model"]
+    F --> C
+    C --> G["Inspector Review & Corrective Action"]
+```
+
+The browser will communicate with the Spring Boot API. The backend will handle authorization, report workflow, data persistence, and controlled requests to the AI service. Model output will be stored as a suggestion awaiting inspector review.
+
+## Technology stack
+
+| Layer | Technology | Status |
+|---|---|---|
+| Page structure | HTML5 | **Implemented in Phase 1** |
+| Styling and responsive layout | CSS3 | Planned |
+| Browser interactions | JavaScript | Planned |
+| Core application API | Java, Spring Boot | Planned |
+| Data persistence | MySQL | Planned |
+| AI inference API | Python, FastAPI | Planned |
+| Image classification | PyTorch or a suitable ML framework | To be selected and evaluated |
+| Static hosting | GitHub Pages | **Configured** |
+| Version control | Git and GitHub | In use |
+
+The stack is intentionally phased. The current project does not yet contain the CSS, JavaScript, Spring Boot, MySQL, or AI implementation listed as planned.
+
+## Run locally
+
+### Option A: Visual Studio Code + Live Server
+
+1. Clone the repository:
 
    ```bash
-   python3 -m http.server 5500
+   git clone https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal.git
+   cd forgeguard-manufacturing-defect-portal
    ```
 
-6. Visit `http://localhost:5500/docs/` in your browser. Stop the local server with `Ctrl+C` in the terminal.
+2. Open the folder in Visual Studio Code.
+3. Install the **Live Server** extension if needed.
+4. Open `docs/index.html`.
+5. Right-click the editor and select **Open with Live Server**.
 
-## Publish with GitHub Pages
+### Option B: Python local server
 
-The website is placed in `docs/` because GitHub Pages branch publishing supports the repository root or `/docs` as its publishing folder.
+Python 3 is required.
 
-1. Create a **new public repository** on GitHub named `forgeguard-manufacturing-defect-portal`. Do not initialize it with a README, license, or `.gitignore` because this folder already contains project files.
-2. In the VS Code terminal, make sure you are in the extracted project root, then run (replace the remote URL if you choose a different repository name):
+```bash
+git clone https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal.git
+cd forgeguard-manufacturing-defect-portal
+python3 -m http.server 5500
+```
 
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial commit: ForgeGuard HTML prototype"
-   git branch -M main
-   git remote add origin https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal.git
-   git push -u origin main
-   ```
+Open [http://localhost:5500/docs/](http://localhost:5500/docs/) in your browser. Stop the server with `Ctrl+C`.
 
-3. On GitHub, open the repository and choose **Settings → Pages**.
-4. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
-5. Select branch **main**, folder **/docs**, then click **Save**.
-6. GitHub will show the published site URL in the Pages section. For this repository name, the expected URL is:
+## Deployment
 
-   `https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/`
+GitHub Pages is configured to publish from:
 
-   Open that URL after the deployment workflow completes. The first publication can take several minutes.
+- **Branch:** `main`
+- **Folder:** `/docs`
 
-## Push later updates
+Live site: **[ForgeGuard on GitHub Pages](https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/)**
 
-After editing files in VS Code:
+To publish changes after editing files:
 
 ```bash
 git add .
-git commit -m "Describe your changes"
-git push
+git commit -m "Describe the change"
+git push origin main
 ```
 
-GitHub Pages will redeploy from the selected `main` branch `/docs` folder.
+GitHub Pages will rebuild from the configured branch and folder.
 
-## Project blueprint
+## Project roadmap
 
-See [`PROJECT_BLUEPRINT.md`](PROJECT_BLUEPRINT.md) for the product scope, users, architecture, planned database/API design, AI workflow, security considerations, and roadmap.
+- [x] **Phase 1 — HTML foundation:** semantic page structure, navigation, forms, and tables.
+- [ ] **Phase 2 — CSS design system:** industrial visual theme, responsive layouts, reusable form and table styles.
+- [ ] **Phase 3 — JavaScript interactions:** client-side validation enhancements, image previews, and report filtering.
+- [ ] **Phase 4 — Backend:** Spring Boot APIs, authentication, authorization, and report workflow.
+- [ ] **Phase 5 — Database:** MySQL schema and persistence.
+- [ ] **Phase 6 — AI service:** dataset evaluation, model training, and controlled image-inference API.
+- [ ] **Phase 7 — Integration and release:** end-to-end testing, security review, documentation, and deployment.
+
+See [PROJECT_BLUEPRINT.md](PROJECT_BLUEPRINT.md) for the detailed requirements, proposed data model, API design, responsible AI approach, and implementation plan.
+
+## Engineering principles
+
+- **Human-in-the-loop quality decisions:** AI suggestions must be reviewed by a qualified inspector.
+- **Traceability:** connect reports to production context, evidence, review decisions, and corrective actions.
+- **Security by design:** validate file uploads and enforce permissions on the backend when it is implemented.
+- **Honest evaluation:** publish model metrics only after testing against a documented, held-out dataset.
+- **Privacy:** use synthetic data and appropriately licensed images in public demonstrations.
+
+## Contributing
+
+Suggestions, bug reports, and improvements are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request. Use the repository's issue templates to provide reproducible details.
+
+## Maintainer
+
+**Hariharan** · [GitHub profile](https://github.com/Hariharan2604-git)
+
+## License
+
+No open-source license has been added yet. Until a license is provided, do not assume that public availability grants permission to reuse, modify, or redistribute this project.
