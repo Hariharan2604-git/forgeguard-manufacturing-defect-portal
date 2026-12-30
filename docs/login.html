@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sign in to the ForgeGuard manufacturing quality portal prototype.">
+  <title>Sign in | ForgeGuard</title>
+</head>
+<body>
+  <a href="#main-content">Skip to main content</a>
+  <header>
+    <p><a href="index.html"><strong>FORGEGUARD</strong></a> <span>Manufacturing Quality Portal</span></p>
+    <nav aria-label="Main navigation">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="dashboard.html">Dashboard</a></li>
+        <li><a href="report-defect.html">Report a defect</a></li>
+        <li><a href="defect-reports.html">Defect reports</a></li>
+        <li><a href="login.html" aria-current="page">Sign in</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section aria-labelledby="login-title">
+      <h1 id="login-title">Sign in to ForgeGuard</h1>
+      <p>Access the quality workspace using your employee account.</p>
+
+      <!-- Demo form only: authentication will be connected in a later backend phase. -->
+      <form action="#" method="post">
+        <fieldset>
+          <legend>Employee sign-in</legend>
+          <p>
+            <label for="email">Work email</label><br>
+            <input type="email" id="email" name="email" autocomplete="username" required placeholder="name@company.com">
+          </p>
+          <p>
+            <label for="password">Password</label><br>
+            <input type="password" id="password" name="password" autocomplete="current-password" required minlength="8">
+          </p>
+          <p>
+            <label for="employee-role">Workspace role</label><br>
+            <select id="employee-role" name="employee_role" required>
+              <option value="">Select your role</option>
+              <option value="operator">Production operator</option>
+              <option value="inspector">Quality inspector</option>
+              <option value="manager">Quality manager</option>
+            </select>
+          </p>
+          <button type="submit">Sign in</button>
+        </fieldset>
+      </form>
+      <p>New to the portal? <a href="register.html">Create an employee profile</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>ForgeGuard portfolio prototype. Authentication is not active in this HTML phase.</p>
+  </footer>
+</body>
+</html>

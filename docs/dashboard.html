@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="View sample manufacturing quality metrics in the ForgeGuard portal prototype.">
+  <title>Dashboard | ForgeGuard</title>
+</head>
+<body>
+  <a href="#main-content">Skip to main content</a>
+  <header>
+    <p><a href="index.html"><strong>FORGEGUARD</strong></a> <span>Manufacturing Quality Portal</span></p>
+    <nav aria-label="Main navigation">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="dashboard.html" aria-current="page">Dashboard</a></li>
+        <li><a href="report-defect.html">Report a defect</a></li>
+        <li><a href="defect-reports.html">Defect reports</a></li>
+        <li><a href="login.html">Sign in</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <header>
+      <h1>Quality overview</h1>
+      <p>Example dashboard data for the HTML prototype. Values are fictional and are not live factory metrics.</p>
+      <p><a href="report-defect.html">Create a new defect report</a></p>
+    </header>
+
+    <section aria-labelledby="summary-title">
+      <h2 id="summary-title">Report summary</h2>
+      <dl>
+        <div>
+          <dt>Total reports this month</dt>
+          <dd>128</dd>
+        </div>
+        <div>
+          <dt>Awaiting inspection</dt>
+          <dd>19</dd>
+        </div>
+        <div>
+          <dt>Corrective action in progress</dt>
+          <dd>12</dd>
+        </div>
+        <div>
+          <dt>Resolved reports</dt>
+          <dd>97</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section aria-labelledby="category-title">
+      <h2 id="category-title">Illustrative defect categories</h2>
+      <p>Counts below are sample values. A later analytics phase will calculate these from stored reports.</p>
+      <ul>
+        <li>Surface scratches: <strong>34</strong></li>
+        <li>Dents: <strong>27</strong></li>
+        <li>Cracks: <strong>18</strong></li>
+        <li>Misalignment: <strong>15</strong></li>
+        <li>Other: <strong>34</strong></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="recent-title">
+      <h2 id="recent-title">Recent defect reports</h2>
+      <table>
+        <caption>Fictional sample reports for layout demonstration</caption>
+        <thead>
+          <tr>
+            <th scope="col">Report ID</th>
+            <th scope="col">Product</th>
+            <th scope="col">Defect</th>
+            <th scope="col">Severity</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">FG-1042</th>
+            <td>Housing bracket</td>
+            <td>Surface scratch</td>
+            <td>Low</td>
+            <td>Under review</td>
+          </tr>
+          <tr>
+            <th scope="row">FG-1041</th>
+            <td>Drive shaft</td>
+            <td>Crack</td>
+            <td>High</td>
+            <td>Escalated</td>
+          </tr>
+          <tr>
+            <th scope="row">FG-1040</th>
+            <td>Mounting plate</td>
+            <td>Misalignment</td>
+            <td>Medium</td>
+            <td>Action in progress</td>
+          </tr>
+        </tbody>
+      </table>
+      <p><a href="defect-reports.html">View all sample reports</a></p>
+    </section>
+
+    <aside aria-labelledby="ai-note-title">
+      <h2 id="ai-note-title">AI inspection status</h2>
+      <p>AI analysis is planned for a later phase. The prototype currently displays no real model predictions.</p>
+    </aside>
+  </main>
+
+  <footer>
+    <p>ForgeGuard portfolio prototype. All dashboard figures are fictional sample data.</p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Browse fictional sample defect reports in the ForgeGuard portal prototype.">
+  <title>Defect reports | ForgeGuard</title>
+</head>
+<body>
+  <a href="#main-content">Skip to main content</a>
+  <header>
+    <p><a href="index.html"><strong>FORGEGUARD</strong></a> <span>Manufacturing Quality Portal</span></p>
+    <nav aria-label="Main navigation">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="dashboard.html">Dashboard</a></li>
+        <li><a href="report-defect.html">Report a defect</a></li>
+        <li><a href="defect-reports.html" aria-current="page">Defect reports</a></li>
+        <li><a href="login.html">Sign in</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section aria-labelledby="reports-title">
+      <h1 id="reports-title">Defect reports</h1>
+      <p>Browse the fictional records included to demonstrate a quality-team report table.</p>
+      <p><a href="report-defect.html">Submit a new report</a></p>
+
+      <!-- Filter controls are structural only until JavaScript and backend query support are added. -->
+      <form action="#" method="get">
+        <fieldset>
+          <legend>Filter sample reports</legend>
+          <p>
+            <label for="search-report">Search by report ID or product</label><br>
+            <input type="search" id="search-report" name="q" placeholder="e.g. FG-1042">
+          </p>
+          <p>
+            <label for="filter-status">Status</label><br>
+            <select id="filter-status" name="status">
+              <option value="">All statuses</option>
+              <option value="submitted">Submitted</option>
+              <option value="under-review">Under review</option>
+              <option value="action-in-progress">Action in progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </p>
+          <p>
+            <label for="filter-severity">Severity</label><br>
+            <select id="filter-severity" name="severity">
+              <option value="">All severities</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </p>
+          <button type="submit">Apply filters</button>
+          <a href="defect-reports.html">Clear filters</a>
+        </fieldset>
+      </form>
+
+      <table>
+        <caption>Fictional defect records — latest examples</caption>
+        <thead>
+          <tr>
+            <th scope="col">Report ID</th>
+            <th scope="col">Reported date</th>
+            <th scope="col">Product</th>
+            <th scope="col">Batch</th>
+            <th scope="col">Defect category</th>
+            <th scope="col">Severity</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">FG-1042</th>
+            <td>2026-12-29</td>
+            <td>Housing bracket</td>
+            <td>HB-26-118</td>
+            <td>Scratch</td>
+            <td>Low</td>
+            <td>Under review</td>
+          </tr>
+          <tr>
+            <th scope="row">FG-1041</th>
+            <td>2026-12-28</td>
+            <td>Drive shaft</td>
+            <td>DS-26-052</td>
+            <td>Crack</td>
+            <td>High</td>
+            <td>Escalated</td>
+          </tr>
+          <tr>
+            <th scope="row">FG-1040</th>
+            <td>2026-12-28</td>
+            <td>Mounting plate</td>
+            <td>MP-26-203</td>
+            <td>Misalignment</td>
+            <td>Medium</td>
+            <td>Action in progress</td>
+          </tr>
+          <tr>
+            <th scope="row">FG-1039</th>
+            <td>2026-12-27</td>
+            <td>Valve cover</td>
+            <td>VC-26-087</td>
+            <td>Surface contamination</td>
+            <td>Low</td>
+            <td>Resolved</td>
+          </tr>
+          <tr>
+            <th scope="row">FG-1038</th>
+            <td>2026-12-26</td>
+            <td>Connector housing</td>
+            <td>CH-26-141</td>
+            <td>Missing component</td>
+            <td>High</td>
+            <td>Submitted</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    <p>ForgeGuard portfolio prototype. Search and filters will become functional in the JavaScript phase.</p>
+  </footer>
+</body>
+</html>

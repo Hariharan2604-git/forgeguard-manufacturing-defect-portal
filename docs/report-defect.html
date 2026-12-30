@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Submit a manufacturing product defect report to the ForgeGuard portal prototype.">
+  <title>Report a defect | ForgeGuard</title>
+</head>
+<body>
+  <a href="#main-content">Skip to main content</a>
+  <header>
+    <p><a href="index.html"><strong>FORGEGUARD</strong></a> <span>Manufacturing Quality Portal</span></p>
+    <nav aria-label="Main navigation">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="dashboard.html">Dashboard</a></li>
+        <li><a href="report-defect.html" aria-current="page">Report a defect</a></li>
+        <li><a href="defect-reports.html">Defect reports</a></li>
+        <li><a href="login.html">Sign in</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section aria-labelledby="report-title">
+      <h1 id="report-title">Submit a defect report</h1>
+      <p>Record enough production context and visual evidence for the quality team to investigate the issue.</p>
+      <p><strong>Prototype notice:</strong> This form demonstrates the HTML structure. Submissions are not stored or sent for AI analysis yet.</p>
+
+      <form action="#" method="post" enctype="multipart/form-data">
+        <fieldset>
+          <legend>Product and production details</legend>
+          <p>
+            <label for="product-name">Product or component name</label><br>
+            <input type="text" id="product-name" name="product_name" required maxlength="120" placeholder="e.g. Housing bracket">
+          </p>
+          <p>
+            <label for="product-code">Product code / SKU</label><br>
+            <input type="text" id="product-code" name="product_code" required maxlength="60" placeholder="e.g. HB-204">
+          </p>
+          <p>
+            <label for="batch-number">Production batch number</label><br>
+            <input type="text" id="batch-number" name="batch_number" required maxlength="60">
+          </p>
+          <p>
+            <label for="production-line">Production line</label><br>
+            <select id="production-line" name="production_line" required>
+              <option value="">Select a production line</option>
+              <option value="line-a">Line A</option>
+              <option value="line-b">Line B</option>
+              <option value="line-c">Line C</option>
+              <option value="other">Other / not listed</option>
+            </select>
+          </p>
+          <p>
+            <label for="shift">Shift</label><br>
+            <select id="shift" name="shift" required>
+              <option value="">Select a shift</option>
+              <option value="morning">Morning</option>
+              <option value="evening">Evening</option>
+              <option value="night">Night</option>
+            </select>
+          </p>
+          <p>
+            <label for="production-date">Production date</label><br>
+            <input type="date" id="production-date" name="production_date" required>
+          </p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Defect details</legend>
+          <p>
+            <label for="defect-category">Defect category</label><br>
+            <select id="defect-category" name="defect_category" required>
+              <option value="">Select the closest category</option>
+              <option value="scratch">Scratch</option>
+              <option value="crack">Crack</option>
+              <option value="dent">Dent</option>
+              <option value="corrosion">Corrosion</option>
+              <option value="misalignment">Misalignment</option>
+              <option value="missing-component">Missing component</option>
+              <option value="surface-contamination">Surface contamination</option>
+              <option value="other">Other / uncertain</option>
+            </select>
+          </p>
+          <fieldset>
+            <legend>Observed severity</legend>
+            <p>
+              <input type="radio" id="severity-low" name="severity" value="low" required>
+              <label for="severity-low">Low — cosmetic or minor</label>
+            </p>
+            <p>
+              <input type="radio" id="severity-medium" name="severity" value="medium">
+              <label for="severity-medium">Medium — may affect fit or performance</label>
+            </p>
+            <p>
+              <input type="radio" id="severity-high" name="severity" value="high">
+              <label for="severity-high">High — potentially critical; escalate for review</label>
+            </p>
+          </fieldset>
+          <p>
+            <label for="defect-description">Defect description</label><br>
+            <textarea id="defect-description" name="description" rows="6" minlength="20" maxlength="1500" required placeholder="Describe where the defect is visible, what you observed, and any relevant production context."></textarea>
+          </p>
+          <p>
+            <label for="quantity-affected">Estimated quantity affected</label><br>
+            <input type="number" id="quantity-affected" name="quantity_affected" min="1" step="1" required>
+          </p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Visual evidence</legend>
+          <p>
+            <label for="defect-images">Upload defect image(s)</label><br>
+            <input type="file" id="defect-images" name="defect_images" accept="image/png,image/jpeg,image/webp" multiple>
+          </p>
+          <p>Accepted formats for the planned application: PNG, JPEG, and WebP. Avoid including faces, personal documents, or unrelated sensitive information in images.</p>
+          <p>
+            <label for="additional-notes">Additional notes (optional)</label><br>
+            <textarea id="additional-notes" name="additional_notes" rows="3" maxlength="1000" placeholder="Add any extra context for the inspector."></textarea>
+          </p>
+        </fieldset>
+
+        <p>
+          <button type="submit">Submit defect report</button>
+          <a href="dashboard.html">Cancel and return to dashboard</a>
+        </p>
+      </form>
+    </section>
+  </main>
+
+  <footer>
+    <p>ForgeGuard portfolio prototype. Do not submit real factory, customer, or confidential production data.</p>
+  </footer>
+</body>
+</html>
