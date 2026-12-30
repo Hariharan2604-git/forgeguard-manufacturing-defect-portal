@@ -206,3 +206,10 @@ Both are fractions between 0 and 1. Choose them with the validation set and qual
 - API images and inspection records are not persisted.
 - Detailed defect-type classification (scratch, crack, dent, corrosion, etc.) is not yet implemented.
 - No production acceptance decision should rely solely on this prototype.
+
+
+### PatchCore checkpoint/evaluator consistency fix
+
+The PCB2 diagnostic first failed because Lightning checkpoint restoration found a mismatch between the model's saved custom evaluator and the evaluator reconstructed by the diagnostic script. The repository now centralizes the exact metric configuration in `api/patchcore_metrics.py`. Both `train_patchcore.py` and `diagnose_patchcore_validation.py` call `build_patchcore_evaluator()`, keeping validation/test metric modules and ordering consistent. The diagnostic Engine also keeps checkpointing enabled to match Anomalib's default `ModelCheckpoint` callback.
+
+After pulling the changes, rerun the PCB2 diagnostic using the existing checkpoint. No retraining is required unless checkpoint restoration or prediction fails for a new, separately identified reason.
