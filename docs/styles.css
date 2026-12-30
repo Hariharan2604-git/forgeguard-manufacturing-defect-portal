@@ -1247,6 +1247,10 @@ hr {
 
 .page--dashboard > .workspace-topbar {
   position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
   min-height: 72px;
   padding: 0 max(24px, calc((100vw - 1440px) / 2));
   background: #10232b;
@@ -2193,7 +2197,8 @@ hr {
 
 @media (max-width: 560px) {
   .page--dashboard > .workspace-topbar {
-    align-items: flex-start;
+    flex-direction: row;
+    align-items: center;
     gap: 10px;
     padding: 12px 14px;
   }
