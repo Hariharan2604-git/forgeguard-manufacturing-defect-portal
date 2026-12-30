@@ -287,6 +287,21 @@ The forms do not save data, the sign-in page does not authenticate users, the re
 - [ ] Perform manual browser review at desktop, tablet, and mobile widths.
 - [ ] Run an HTML/CSS validation pass.
 
+### Dashboard workspace refinement
+
+The quality dashboard has been expanded into a dedicated operations workspace.
+
+- A dashboard-specific top bar identifies the demo workspace and sample-data environment.
+- A left navigation rail links to overview, defect reports, defect submission, project home, sign-in, and profile creation.
+- KPI cards summarize total reports, awaiting inspection, corrective action in progress, and resolved reports using the existing illustrative totals.
+- Defect-category bars visualize the existing sample category counts.
+- A severity distribution panel uses clearly labelled illustrative values.
+- A recent-reports table brings report ID, product/batch, category, severity, workflow status, and report date together.
+- An AI readiness panel explicitly states that the AI service is not connected and that inference is not active.
+- Responsive styles adapt the workspace for tablet and mobile widths.
+
+All numbers remain static demonstration values. The page does not query a database, update reports, authenticate a user, or run AI inference.
+
 ### Phase 2 boundary
 
 This phase changes presentation only. Forms remain non-persistent, report filters are still structural, sign-in and registration do not authenticate users, dashboard values remain illustrative, and AI inference is not connected.
