@@ -224,3 +224,19 @@ Default post-processor micro pixel F1: 0.048595. Default pixel counts: TP 17,967
 The validation-only raw anomaly-map threshold sweep reported its best tested point at threshold 0.49113870: pixel F1 0.048563, precision 0.025440, recall 0.533232. Nearby sweep points also had very low precision/F1. This indicates that simply replacing the default threshold with the best threshold in this coarse sweep does not solve PCB2's mask-quality problem; the current maps/post-processing produce a very large false-positive area. Do not deploy the sweep threshold.
 
 The earlier PatchCore test metrics reported pixel AUROC 0.99094 and pixel AUPRO 0.96785. High ranking/region-overlap metrics can coexist with poor thresholded F1 when false-positive area is high; this gap requires visual inspection of `validation_anomaly_maps.jpg`, per-image error analysis, and a careful check of mask/heatmap resizing and post-processing. The threshold sweep uses validation labels and is diagnostic only. The held-out test split remains untouched.
+
+
+#### PCB2 visual review — 30 December 2026
+
+The generated contact sheet shows diffuse anomaly activations across substantial portions of some PCB boards. Several normal validation images also show warm/high-activation regions over board structures, while some anomalous samples show broad or fragmented predicted masks rather than tight localization. This is visually consistent with high false-positive area; it suggests the normal-reference model is responding to normal PCB structure/appearance variation as well as defects. This is a qualitative interpretation of the sampled contact sheet, not a proven root cause.
+
+Default mask counts across 99 validation images: TP 17,967, FP 686,017, FN 17,511; derived precision 0.02552, recall 0.50643, F1 0.048595. The nine-point validation-only threshold sweep's best tested point was threshold 0.4911386967, precision 0.02544, recall 0.53323, F1 0.048563. Since this coarse sweep did not materially improve F1, do not treat threshold adjustment alone as a solution.
+
+Next diagnostics before changing the model:
+1. Verify ground-truth mask alignment against original images at native resolution for several anomalous samples.
+2. Rank the normal validation images by false-positive pixel count and inspect their raw heatmaps.
+3. Compare predicted anomaly-area fraction and score distributions between normal and anomalous images.
+4. Inspect the anomaly-map interpolation, normalization, and default threshold/post-processing code path.
+5. Evaluate a background/PCB-region-of-interest mask or controlled image registration only if native-resolution review confirms the false activations occur outside true defect regions.
+
+Do not tune against the official test split. The current result remains validation-only; keep PCB2 out of camera deployment.
