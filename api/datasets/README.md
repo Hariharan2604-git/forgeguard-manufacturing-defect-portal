@@ -242,7 +242,7 @@ python api/train_patchcore.py \
   --coreset-ratio 0.05
 ```
 
-The script trains the memory bank on normal training images and evaluates only on the candle validation split. It writes `validation_metrics.json` and a Lightning checkpoint under `runs/forgeguard-patchcore/candle/`. It does not read the official test split.
+The script trains the memory bank on normal training images and evaluates only on the candle validation split. Its explicit metrics are image AUROC/F1Max, pixel AUROC/F1, and pixel AUPRO. It writes `validation_metrics.json` and a Lightning checkpoint under `runs/forgeguard-patchcore/candle/`. The official test split is neither staged nor accessed.
 
 If the candle pilot succeeds, repeat for all 12 categories:
 
