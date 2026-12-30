@@ -261,11 +261,38 @@ A reasonable part-time portfolio plan is approximately 10–12 weeks; adjust to 
 
 The forms do not save data, the sign-in page does not authenticate users, the report filters do not filter records, the dashboard metrics are static, and no image is analyzed by AI. These are planned for later phases and should not be presented as working features yet.
 
-## 15. How to run Phase 1
+## 15. Running the repository version
 
-1. Download and extract the project ZIP.
-2. Open the `phase-1-html` folder.
-3. Open `index.html` in a modern browser.
-4. Use the navigation links to move between the prototype pages.
+The repository is organized for GitHub Pages publishing. The six static HTML pages live in `docs/`, which is the configured publishing directory.
 
-For the next phase, create a shared CSS design system with industrial colours, typography, spacing, responsive layouts, status indicators, and reusable form/table styling. Keep the HTML structure intact while styling it.
+### Run locally
+
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal.git
+   cd forgeguard-manufacturing-defect-portal
+   ```
+2. Start a local server:
+   ```bash
+   python3 -m http.server 5500
+   ```
+3. Open `http://localhost:5500/docs/` in a browser. Alternatively, open `docs/index.html` in Visual Studio Code and use the Live Server extension.
+4. Stop the Python server with `Ctrl+C`.
+
+### GitHub Pages deployment
+
+The repository's GitHub Pages publishing source is configured as branch `main`, folder `/docs`.
+
+Published site: `https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/`
+
+After changing project files, commit and push the update:
+```bash
+git add .
+git commit -m "Describe the change"
+git push origin main
+```
+
+### Current limitations
+
+The deployed site is still the Phase 1 static HTML prototype. Forms do not persist data, authentication is not implemented, dashboard data is illustrative, filters are not functional, and AI inference is not connected. Do not use real employee, customer, or confidential production data.
+
