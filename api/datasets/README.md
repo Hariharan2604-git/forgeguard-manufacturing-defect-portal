@@ -372,3 +372,10 @@ python api/diagnose_patchcore_validation.py \
 ```
 
 This writes `validation_anomaly_maps.jpg`, `per_image.csv`, and `threshold_diagnostics.json` under `runs/forgeguard-patchcore/pcb2/diagnostics/`. The threshold sweep uses the same validation labels and is diagnostic only; its best F1 is not an unbiased performance estimate and must not be deployed directly. Inspect whether raw maps align with ground-truth masks and whether the default post-processor mask is too conservative or otherwise misaligned. The official test split remains untouched.
+
+
+### PatchCore checkpoint/evaluator consistency fix
+
+The PCB2 diagnostic first failed because Lightning checkpoint restoration found a mismatch between the model's saved custom evaluator and the evaluator reconstructed by the diagnostic script. The repository now centralizes the exact metric configuration in `api/patchcore_metrics.py`. Both `train_patchcore.py` and `diagnose_patchcore_validation.py` call `build_patchcore_evaluator()`, keeping validation/test metric modules and ordering consistent. The diagnostic Engine also keeps checkpointing enabled to match Anomalib's default `ModelCheckpoint` callback.
+
+After pulling the changes, rerun the PCB2 diagnostic using the existing checkpoint. No retraining is required unless checkpoint restoration or prediction fails for a new, separately identified reason.
