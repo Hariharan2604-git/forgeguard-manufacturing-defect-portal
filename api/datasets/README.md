@@ -350,3 +350,8 @@ The Anomalib PatchCore capsules pilot completed successfully. Validation metrics
 ### PCB1 PatchCore pilot result (validation only)
 
 The Anomalib PatchCore PCB1 pilot completed successfully. Validation metrics: image AUROC 0.9530864954, image F1 0.7142857313, pixel AUROC 0.9996771216, pixel F1 0.8582490683, and pixel AUPRO 0.9685649872. These are encouraging for the PCB1 subset, but visual anomaly-map review and sample-level error analysis are still required. This is validation-only and does not establish production readiness or generalization to other PCB categories. The held-out test split was not accessed.
+
+
+### PCB2 PatchCore pilot result (validation only)
+
+The PatchCore PCB2 pilot completed. Validation metrics: image AUROC 0.9444444776, image F1 0.6250, pixel AUROC 0.9909395576, pixel F1 0.0496544018, and pixel AUPRO 0.9678526521. The high ranking metrics alongside very low thresholded pixel F1 warrant inspection of per-image anomaly maps, mask resizing, post-processing, and threshold behavior. Do not assume threshold tuning alone will resolve it. This is validation-only; the held-out test split was not accessed.
