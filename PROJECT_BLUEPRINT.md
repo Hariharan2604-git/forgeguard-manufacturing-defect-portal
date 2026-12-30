@@ -375,6 +375,24 @@ YOLO26 semantic segmentation assigns a class ID to every pixel and returns a den
 - `api/evaluate_semantic_validation.py` — evaluates every validation image and reports global plus category-level defect precision, recall, IoU, Dice, background IoU, mIoU, pixel accuracy, and image AUROC/AP based on predicted anomaly-area fraction.
 - Semantic training exposes `--cls-pw` for pixel-frequency class weighting. The current weighted pilot used `0.25`; its validation defect IoU was approximately `0.0496`, which is not acceptable for camera deployment.
 
+
+
+#### PatchCore candle validation pilot — 30 December 2026
+
+The first normal-only PatchCore pilot completed successfully on the candle subset. It trained on 510 normal images and evaluated on 90 normal plus 9 anomalous validation images. The official VisA test split was not staged or accessed.
+
+| Metric | Candle validation |
+|---|---:|
+| Image AUROC | 0.9691 |
+| Image F1 | 0.7143 |
+| Pixel AUROC | 0.9991 |
+| Pixel AUPRO | 0.9767 |
+| Pixel F1 | 0.4304 |
+
+These are preliminary validation results for one category only. The small count of nine anomalous validation images limits confidence in image-level estimates. F1 values are threshold-dependent and must be recalibrated on an appropriate calibration/validation subset before use. The results do not establish production readiness or generalization to other categories.
+
+Next comparison gate: extract the candle-only YOLO metrics from `runs/forgeguard-benchmark/yolo-weighted/per_category.csv`, compare models on the same candle validation images, and inspect PatchCore anomaly maps against the VisA masks. Then repeat PatchCore category by category. Do not access the held-out test split until selection and threshold design are frozen.
+
 #### Weighted YOLO26 validation result — 30 December 2026
 
 The full evaluator processed all 973 validation images (108 anomalous, 865 normal). This is a validation result, not a held-out test result:
