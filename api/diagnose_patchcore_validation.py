@@ -97,20 +97,32 @@ def fit_image(image: Image.Image, width: int, height: int) -> Image.Image:
     return image.resize(size, Image.Resampling.LANCZOS)
 
 
-def heatmap_overlay(original: Image.Image, anomaly_map: np.ndarray) -> Image.Image:
+def resize_float_map(anomaly_map: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """Resize continuous anomaly scores with bilinear interpolation before thresholding."""
+    resized = Image.fromarray(anomaly_map.astype(np.float32), mode="F").resize(
+        size, Image.Resampling.BILINEAR
+    )
+    return np.asarray(resized, dtype=np.float32)
+
+
+def heatmap_overlay(
+    original: Image.Image,
+    anomaly_map: np.ndarray,
+    value_range: tuple[float, float],
+) -> Image.Image:
+    """Render heatmaps using one shared score scale across the validation split."""
     base_image = original.convert("RGB")
     width, height = base_image.size
-    amap = Image.fromarray(anomaly_map.astype(np.float32), mode="F").resize(
-        (width, height), Image.Resampling.BILINEAR
-    )
-    values = np.asarray(amap, dtype=np.float32)
-    finite = values[np.isfinite(values)]
-    if finite.size == 0:
+    if anomaly_map.shape != (height, width):
+        values = resize_float_map(anomaly_map, (width, height))
+    else:
+        values = anomaly_map.astype(np.float32)
+
+    low, high = value_range
+    if not np.isfinite(low) or not np.isfinite(high) or high <= low:
         normalized = np.zeros_like(values, dtype=np.float32)
     else:
-        low = float(np.min(finite))
-        high = float(np.max(finite))
-        normalized = np.clip((values - low) / max(high - low, 1e-12), 0, 1)
+        normalized = np.clip((values - low) / (high - low), 0, 1)
     # A compact blue -> yellow -> red heat palette without matplotlib.
     stops = [
         (0.0, (20, 55, 130)),
@@ -299,6 +311,10 @@ def main() -> None:
                         anomaly_map.shape, default_mask.shape, image_path
                     )
                 )
+
+            # Compare at native image/mask resolution. Continuous anomaly scores
+            # must be bilinearly resized BEFORE thresholding.
+            anomaly_map_native = resize_float_map(anomaly_map, original.size)
             if default_mask.shape != truth.shape:
                 default_mask = np.asarray(
                     Image.fromarray(default_mask.astype(np.uint8) * 255, mode="L").resize(
@@ -314,6 +330,12 @@ def main() -> None:
                 "image_path": str(image_path),
                 "label": label,
                 "image_score": float(np.max(anomaly_map)),
+                "anomaly_map_height": int(anomaly_map.shape[0]),
+                "anomaly_map_width": int(anomaly_map.shape[1]),
+                "native_height": int(truth.shape[0]),
+                "native_width": int(truth.shape[1]),
+                "anomaly_map_min": float(np.nanmin(anomaly_map_native)),
+                "anomaly_map_max": float(np.nanmax(anomaly_map_native)),
                 "gt_pixels": int(truth.sum()),
                 "default_pred_pixels": int(default_mask.sum()),
                 "default_tp": tp,
@@ -322,6 +344,7 @@ def main() -> None:
                 "default_tn": tn,
                 "default_pixel_f1": f1_from_counts(tp, fp, fn),
                 "anomaly_map": anomaly_map,
+                "anomaly_map_native": anomaly_map_native,
                 "truth": truth,
                 "default_mask": default_mask,
                 "original": original,
@@ -333,25 +356,24 @@ def main() -> None:
     default_fn = sum(row["default_fn"] for row in records)
     default_f1 = f1_from_counts(default_tp, default_fp, default_fn)
 
-    # Validation-only threshold sweep: diagnostic only, not unbiased performance.
+    # Threshold continuous scores only after bilinear upsampling to native size.
     finite_values = np.concatenate([
-        row["anomaly_map"][np.isfinite(row["anomaly_map"])].ravel()
-        for row in records if np.isfinite(row["anomaly_map"]).any()
+        row["anomaly_map_native"][np.isfinite(row["anomaly_map_native"])].ravel()
+        for row in records if np.isfinite(row["anomaly_map_native"]).any()
     ])
-    quantiles = [0.80, 0.85, 0.90, 0.925, 0.95, 0.975, 0.99, 0.995, 0.999]
+    quantiles = np.linspace(0.50, 0.9999, 50)
     thresholds = sorted({float(np.quantile(finite_values, q)) for q in quantiles})
+    # Use one robust score range for every map in this category's contact sheets.
+    heatmap_range = (
+        float(np.quantile(finite_values, 0.01)),
+        float(np.quantile(finite_values, 0.995)),
+    )
     sweep: list[dict[str, float]] = []
     for threshold in thresholds:
         tp = fp = fn = 0
         for row in records:
-            pred = row["anomaly_map"] >= threshold
+            pred = row["anomaly_map_native"] >= threshold
             truth = row["truth"]
-            if pred.shape != truth.shape:
-                pred = np.asarray(
-                    Image.fromarray(pred.astype(np.uint8) * 255, mode="L").resize(
-                        (truth.shape[1], truth.shape[0]), Image.Resampling.NEAREST
-                    )
-                ) > 0
             one_tp, one_fp, one_fn, _ = binary_counts(pred, truth)
             tp += one_tp
             fp += one_fp
@@ -369,7 +391,9 @@ def main() -> None:
         writer = csv.DictWriter(stream, fieldnames=[
             "category", "filename", "label", "image_score", "gt_pixels",
             "default_pred_pixels", "default_tp", "default_fp", "default_fn",
-            "default_tn", "default_pixel_f1",
+            "default_tn", "default_pixel_f1", "anomaly_map_height",
+            "anomaly_map_width", "native_height", "native_width",
+            "anomaly_map_min", "anomaly_map_max",
         ])
         writer.writeheader()
         for row in records:
@@ -386,6 +410,10 @@ def main() -> None:
         "default_fp": default_fp,
         "default_fn": default_fn,
         "threshold_sweep_validation_only": sweep,
+        "threshold_sweep_interpolation": "bilinear resize of continuous anomaly scores to native image/mask resolution before thresholding",
+        "threshold_sweep_quantiles": [float(value) for value in quantiles],
+        "heatmap_shared_score_range": {"low_q01": heatmap_range[0], "high_q995": heatmap_range[1]},
+        "heatmap_normalization": "shared 1st-to-99.5th percentile score scale over all validation maps",
         "best_threshold_on_validation_only": max(sweep, key=lambda item: item["pixel_f1"]) if sweep else None,
         "warning": "Threshold sweep is computed on the same validation split and is exploratory only. Do not report its best F1 as unbiased test performance or deploy the selected threshold without a separate calibration/held-out evaluation.",
     }
@@ -414,7 +442,7 @@ def main() -> None:
         x0, y0 = col * tile_w, grid_row * tile_h
         draw.rectangle((x0 + 4, y0 + 4, x0 + tile_w - 4, y0 + tile_h - 4), fill="#112d3d", outline="#355568", width=2)
         draw.text((x0 + 12, y0 + 8), "{} · {}".format(row["label"].upper(), row["filename"]), fill="#e6f0f5", font=title_font)
-        raw_heat = heatmap_overlay(row["original"], row["anomaly_map"])
+        raw_heat = heatmap_overlay(row["original"], row["anomaly_map_native"], heatmap_range)
         gt_overlay = mask_overlay(row["original"], row["truth"], (245, 190, 35))
         pred_overlay = mask_overlay(row["original"], row["default_mask"], (235, 55, 65))
         panels = [
@@ -474,7 +502,7 @@ def main() -> None:
             "{} · {}".format(case_label, row["filename"]),
             fill="#e6f0f5", font=title_font
         )
-        raw_heat = heatmap_overlay(row["original"], row["anomaly_map"])
+        raw_heat = heatmap_overlay(row["original"], row["anomaly_map_native"], heatmap_range)
         gt_overlay = mask_overlay(row["original"], row["truth"], (245, 190, 35))
         pred_overlay = mask_overlay(row["original"], row["default_mask"], (235, 55, 65))
         panels = [
@@ -512,6 +540,8 @@ def main() -> None:
     print("Normal images:", summary["normal_images"])
     print("Default post-processor micro pixel F1:", "{:.6f}".format(default_f1))
     print("Default TP / FP / FN:", default_tp, "/", default_fp, "/", default_fn)
+    print("Shared heatmap score range (q01 to q995):", heatmap_range)
+    print("Threshold sweep: bilinear native-resolution scores, 50 quantiles")
     print("\nVALIDATION-ONLY RAW MAP THRESHOLD SWEEP")
     for row in sweep:
         print(
