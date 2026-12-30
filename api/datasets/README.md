@@ -326,3 +326,10 @@ The earlier box-based experiment is retained for comparison:
 - `api/datasets/analyze_visa_masks.py`
 
 It collapses each anomaly mask into one enclosing rectangle and therefore cannot preserve separate mask regions or exact defect boundaries. Use it as a historical baseline, not the recommended next model.
+
+
+### Candle PatchCore pilot result (validation only)
+
+The initial Anomalib 2.9.0 PatchCore pilot completed on candle: 510 normal training images, 90 normal validation images, and 9 anomalous validation images. Results: image AUROC 0.9691, image F1 0.7143, pixel AUROC 0.9991, pixel AUPRO 0.9767, and pixel F1 0.4304. This is a promising but preliminary result: only nine anomalous validation images were available. F1 depends on the selected threshold, and no production conclusion should be drawn from this pilot.
+
+Next, compare against the candle row in YOLO's full-validation `per_category.csv`, inspect PatchCore anomaly-map overlays, and then repeat the validation pilot for the other VisA categories. The official test split remains untouched.
