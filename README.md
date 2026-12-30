@@ -4,7 +4,7 @@
 
 [![HTML5](https://img.shields.io/badge/HTML5-semantic%20markup-E34F26?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
 [![GitHub Pages](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-222222?logo=githubpages)](https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/)
-[![Project Stage](https://img.shields.io/badge/Stage-Phase%202%20Styled%20Prototype-0f766e)](PROJECT_BLUEPRINT.md)
+[![Project Stage](https://img.shields.io/badge/Stage-Phase%203%20Interactive%20Prototype-0f766e)](PROJECT_BLUEPRINT.md)
 [![Repository](https://img.shields.io/badge/Repository-Public-181717?logo=github)](https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal)
 
 **ForgeGuard** is a portfolio project exploring how a centralized web application can help manufacturing teams capture product defects, organize inspection evidence, and track quality-review workflows. AI-assisted image classification is part of the proposed roadmap; it is not implemented in the current release.
@@ -21,7 +21,7 @@ Manufacturing defects need consistent reporting and traceable follow-up. When ob
 
 ForgeGuard is designed around a structured reporting workflow. An operator records a defect with product and production details, a quality inspector reviews the evidence, and a quality team tracks corrective action through resolution.
 
-The current release includes the **HTML foundation (Phase 1)** and the **CSS design system (Phase 2)**. All six pages now share a responsive industrial interface. JavaScript interactions, data persistence, authentication, and AI inference remain planned for later phases.
+The current release includes the **HTML foundation (Phase 1)**, **CSS design system (Phase 2)**, and the first **vanilla JavaScript interaction layer (Phase 3, in progress)**. The frontend supports local report filtering, client-side image previews and checks, password matching, and demo-only form feedback. Data persistence, real authentication, backend APIs, and AI inference remain planned.
 
 ## Current release: what works today
 
@@ -30,14 +30,14 @@ The current release includes the **HTML foundation (Phase 1)** and the **CSS des
 | Landing page and navigation | HTML pages and links are available |
 | Shared visual system | Responsive CSS design system is applied across all six pages |
 | Dashboard workspace | Dedicated sidebar, KPI cards, analytics panels, and recent activity table |
-| Employee sign-in and registration | Form structures only; no authentication |
-| Defect submission | Form structure and image-file input; no data persistence |
+| Employee sign-in and registration | Native validation and demo feedback; no authentication or account creation |
+| Defect submission | Native validation, local image previews, and browser-side file checks; no upload or data persistence |
 | Quality dashboard | Responsive quality-operations workspace with illustrative KPIs, category/severity analytics, recent reports, and AI readiness status |
-| Defect reports | Static table and filter-form structure; filters are not functional |
+| Defect reports | Client-side search and status/severity filters against five fictional sample rows; no backend query |
 | AI image inspection | Planned; no model or inference endpoint is connected |
 | Backend and database | Planned; no API or database is connected |
 
-> **Prototype notice:** This is currently a static HTML/CSS prototype. Do not enter real employee, customer, or confidential factory information. Forms do not submit records to a server, sample metrics are illustrative, and AI predictions are not available.
+> **Prototype notice:** This is a static HTML/CSS/JavaScript prototype. Browser interactions run locally only. Forms do not submit records, images are not uploaded, authentication is inactive, sample metrics are illustrative, and AI predictions are not available. Do not enter real employee, customer, or confidential factory information.
 
 ## Pages included
 
@@ -52,6 +52,7 @@ The published website is served from the repository's `docs/` directory.
 | Sign in | [login.html](docs/login.html) | Defines the employee sign-in form |
 | Registration | [register.html](docs/register.html) | Defines the employee registration form |
 | Shared stylesheet | [styles.css](docs/styles.css) | Provides the industrial theme, responsive layouts, and reusable component styling |
+| JavaScript | [app.js](docs/app.js) | Adds client-side report filtering, image previews, password matching, and demo form feedback |
 
 ## Proposed workflow
 
@@ -85,7 +86,7 @@ The browser will communicate with the Spring Boot API. The backend will handle a
 |---|---|---|
 | Page structure | HTML5 | **Implemented in Phase 1** |
 | Styling and responsive layout | CSS3 | **Implemented in Phase 2** |
-| Browser interactions | JavaScript | Planned |
+| Browser interactions | Vanilla JavaScript | **Phase 3 in progress** |
 | Core application API | Java, Spring Boot | Planned |
 | Data persistence | MySQL | Planned |
 | AI inference API | Python, FastAPI | Planned |
@@ -93,7 +94,7 @@ The browser will communicate with the Spring Boot API. The backend will handle a
 | Static hosting | GitHub Pages | **Configured** |
 | Version control | Git and GitHub | In use |
 
-The stack is intentionally phased. The project now includes the HTML structure and shared CSS design system. JavaScript, Spring Boot, MySQL, and AI inference are still planned.
+The stack is intentionally phased. The project includes the HTML structure, shared CSS design system, and initial browser-side JavaScript interactions. Spring Boot, MySQL, persistent storage, real authentication, and AI inference are still planned.
 
 ## Run locally
 
@@ -146,7 +147,7 @@ GitHub Pages will rebuild from the configured branch and folder.
 
 - [x] **Phase 1 — HTML foundation:** semantic page structure, navigation, forms, and tables.
 - [x] **Phase 2 — CSS design system:** industrial visual theme, responsive layouts, reusable form and table styles.
-- [ ] **Phase 3 — JavaScript interactions:** client-side validation enhancements, image previews, and report filtering.
+- [ ] **Phase 3 — JavaScript interactions (in progress):** local report filtering, image previews and file checks, password matching, and demo-only form feedback are implemented; backend API integration remains future work.
 - [ ] **Phase 4 — Backend:** Spring Boot APIs, authentication, authorization, and report workflow.
 - [ ] **Phase 5 — Database:** MySQL schema and persistence.
 - [ ] **Phase 6 — AI service:** dataset evaluation, model training, and controlled image-inference API.
