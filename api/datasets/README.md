@@ -333,3 +333,10 @@ It collapses each anomaly mask into one enclosing rectangle and therefore cannot
 The initial Anomalib 2.9.0 PatchCore pilot completed on candle: 510 normal training images, 90 normal validation images, and 9 anomalous validation images. Results: image AUROC 0.9691, image F1 0.7143, pixel AUROC 0.9991, pixel AUPRO 0.9767, and pixel F1 0.4304. This is a promising but preliminary result: only nine anomalous validation images were available. F1 depends on the selected threshold, and no production conclusion should be drawn from this pilot.
 
 Next, compare against the candle row in YOLO's full-validation `per_category.csv`, inspect PatchCore anomaly-map overlays, and then repeat the validation pilot for the other VisA categories. The official test split remains untouched.
+
+
+### Candle-only comparison against YOLO (validation only)
+
+Both models were evaluated using the same candle validation subset (90 normal, 9 anomalous images). YOLO's candle row reports precision 0.08296, recall 0.03644, defect IoU 0.02598, defect Dice 0.05064, image AUROC 0.53086, image average precision 0.31313, and zero predicted defect pixels for 62/99 images. PatchCore reports image AUROC 0.96914, image F1 0.71429, pixel AUROC 0.99910, pixel F1 0.43043, and pixel AUPRO 0.97673.
+
+PatchCore is the stronger current candidate on candle. Image AUROC is a useful shared ranking metric, but anomaly scores are produced differently. F1 thresholds/default post-processing are not harmonized, YOLO pixel AUROC/AUPRO and PatchCore defect IoU were not computed, and only 9 anomalous validation images are available. Treat this as preliminary evidence, not a deployment decision. The official test split remains untouched.
