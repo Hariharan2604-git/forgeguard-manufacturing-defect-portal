@@ -11,6 +11,7 @@ document.addEventListener("DOMContentLoaded", function () {
   initializePasswordConfirmation();
   initializeDemoForms();
   initializeDashboardWorkspace();
+  initializeVisionInspection();
 });
 
 function normalizeValue(value) {
@@ -437,4 +438,478 @@ function initializeDashboardTableSearch(page) {
 
   searchInput.addEventListener("input", updateRows);
   updateRows();
+}
+
+
+/* =========================================================
+   ForgeGuard Vision QC — webcam capture and AI API client
+   ========================================================= */
+
+function initializeVisionInspection() {
+  var page = document.querySelector(".page--vision");
+  if (!page) return;
+
+  var video = page.querySelector("#camera-video");
+  var canvas = page.querySelector("#inspection-canvas");
+  var placeholder = page.querySelector("#camera-placeholder");
+  var startButton = page.querySelector("#start-camera");
+  var stopButton = page.querySelector("#stop-camera");
+  var inspectButton = page.querySelector("#capture-inspect");
+  var imageInput = page.querySelector("#vision-image-upload");
+  var apiInput = page.querySelector("#vision-api-url");
+  var checkButton = page.querySelector("#check-ai-service");
+  var componentSelect = page.querySelector("#component-category");
+  var liveIndicator = page.querySelector("#camera-live-indicator");
+  var cameraResolution = page.querySelector("#camera-resolution");
+  var sidebarCameraState = page.querySelector("#camera-sidebar-state");
+  var resultBox = page.querySelector("#vision-result");
+  var resultTitle = page.querySelector("#vision-result-title");
+  var resultMessage = page.querySelector("#vision-result-message");
+  var detectionCount = page.querySelector("#detection-count");
+  var detectionList = page.querySelector("#detection-list");
+  var detectionsEmpty = page.querySelector("#detections-empty");
+  var historyTable = page.querySelector("#vision-history-table");
+  var historyBody = page.querySelector("#vision-history-body");
+  var historyEmpty = page.querySelector("#history-empty");
+
+  if (!video || !canvas || !startButton || !inspectButton || !apiInput) return;
+
+  var mediaStream = null;
+  var lastCapturedBlob = null;
+  var sessionCounts = { PASS: 0, REVIEW: 0, REJECT: 0 };
+  var sessionHistory = [];
+  var activeRequest = false;
+
+  function setResult(title, message, kind) {
+    resultBox.className = "vision-result-box" + (kind ? " is-" + kind : "");
+    resultTitle.textContent = title;
+    resultMessage.textContent = message;
+  }
+
+  function setCameraState(isLive, message) {
+    liveIndicator.classList.toggle("is-live", isLive);
+    liveIndicator.innerHTML = isLive ? "<i></i> CAMERA LIVE" : "<i></i> CAMERA OFFLINE";
+    sidebarCameraState.textContent = message || (isLive ? "Camera active" : "Camera offline");
+  }
+
+  function getApiBase() {
+    var value = apiInput.value.trim().replace(/\/+$/, "");
+    if (!value) throw new Error("Enter the base URL of your ForgeGuard inference API.");
+    var parsed;
+    try {
+      parsed = new URL(value);
+    } catch (error) {
+      throw new Error("The inference API URL is not valid.");
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("The inference API must use HTTP or HTTPS.");
+    }
+    return value;
+  }
+
+  function updateSessionMetrics() {
+    page.querySelector("#vision-pass-count").textContent = String(sessionCounts.PASS);
+    page.querySelector("#vision-review-count").textContent = String(sessionCounts.REVIEW);
+    page.querySelector("#vision-reject-count").textContent = String(sessionCounts.REJECT);
+  }
+
+  function setModelState(label, detail, isReady) {
+    page.querySelector("#vision-model-state").textContent = label;
+    page.querySelector("#vision-model-detail").textContent = detail;
+    page.querySelector("#model-config-status").textContent = isReady ? "Loaded" : label;
+  }
+
+  function clearDetections() {
+    detectionList.replaceChildren();
+    detectionCount.textContent = "0";
+    detectionsEmpty.hidden = false;
+    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  }
+
+  function formatScore(score) {
+    return (Number(score) * 100).toFixed(1) + "%";
+  }
+
+  function drawDetections(imageBitmap, detections) {
+    var context = canvas.getContext("2d");
+    if (!context) throw new Error("This browser cannot render the inspection canvas.");
+
+    canvas.width = imageBitmap.width;
+    canvas.height = imageBitmap.height;
+    context.drawImage(imageBitmap, 0, 0, canvas.width, canvas.height);
+
+    detections.forEach(function (detection) {
+      var box = detection.box || {};
+      var x1 = Number(box.x1);
+      var y1 = Number(box.y1);
+      var x2 = Number(box.x2);
+      var y2 = Number(box.y2);
+      if (![x1, y1, x2, y2].every(Number.isFinite)) return;
+
+      var kind = detection.severity || "defect";
+      var stroke = kind === "high" ? "#ef6464" : "#e4ad4e";
+      var label = String(detection.label || "Defect") + " " + formatScore(detection.confidence || 0);
+
+      context.strokeStyle = stroke;
+      context.lineWidth = Math.max(2, canvas.width / 400);
+      context.strokeRect(x1, y1, Math.max(1, x2 - x1), Math.max(1, y2 - y1));
+
+      var fontSize = Math.max(12, canvas.width / 65);
+      context.font = "700 " + fontSize + "px Arial";
+      var labelWidth = context.measureText(label).width + 14;
+      var labelY = Math.max(fontSize + 4, y1);
+      context.fillStyle = stroke;
+      context.fillRect(x1, labelY - fontSize - 7, labelWidth, fontSize + 9);
+      context.fillStyle = "#071521";
+      context.fillText(label, x1 + 7, labelY - 2);
+    });
+
+    video.hidden = true;
+    canvas.hidden = false;
+    placeholder.hidden = true;
+    cameraResolution.textContent = canvas.width + " × " + canvas.height + " · ANALYSED FRAME";
+  }
+
+  function renderDetectionList(detections) {
+    detectionList.replaceChildren();
+    detectionCount.textContent = String(detections.length);
+    detectionsEmpty.hidden = detections.length > 0;
+
+    detections.forEach(function (detection) {
+      var item = document.createElement("li");
+      item.className = "vision-detection-item";
+
+      var label = document.createElement("strong");
+      label.textContent = String(detection.label || "Unclassified defect");
+
+      var score = document.createElement("span");
+      score.textContent = formatScore(detection.confidence || 0);
+
+      var detail = document.createElement("small");
+      var box = detection.box || {};
+      detail.textContent = "Location: [" +
+        [box.x1, box.y1, box.x2, box.y2].map(function (v) {
+          return Number.isFinite(Number(v)) ? Math.round(Number(v)) : "—";
+        }).join(", ") + "]";
+
+      item.append(label, score, detail);
+      detectionList.appendChild(item);
+    });
+  }
+
+  function addHistoryRecord(response, componentCategory) {
+    var now = new Date();
+    var verdict = String(response.verdict || "REVIEW").toUpperCase();
+    var detections = Array.isArray(response.detections) ? response.detections : [];
+    var bestScore = detections.reduce(function (highest, detection) {
+      return Math.max(highest, Number(detection.confidence) || 0);
+    }, 0);
+
+    if (Object.prototype.hasOwnProperty.call(sessionCounts, verdict)) {
+      sessionCounts[verdict] += 1;
+      updateSessionMetrics();
+    }
+
+    var labels = detections.map(function (detection) {
+      return String(detection.label || "Defect");
+    });
+    var record = {
+      time: now.toLocaleTimeString(),
+      component: componentCategory.replace(/_/g, " "),
+      verdict: verdict,
+      defects: labels.length ? labels.join(", ") : "No defect box returned",
+      score: detections.length ? formatScore(bestScore) : "—"
+    };
+
+    sessionHistory.unshift(record);
+    sessionHistory = sessionHistory.slice(0, 12);
+    historyBody.replaceChildren();
+
+    sessionHistory.forEach(function (entry) {
+      var row = document.createElement("tr");
+      [entry.time, entry.component, entry.verdict, entry.defects, entry.score].forEach(function (value, index) {
+        var cell = document.createElement("td");
+        cell.textContent = value;
+        if (index === 2) cell.className = "history-verdict history-verdict--" + entry.verdict.toLowerCase();
+        row.appendChild(cell);
+      });
+      historyBody.appendChild(row);
+    });
+
+    historyEmpty.hidden = sessionHistory.length > 0;
+    historyTable.hidden = sessionHistory.length === 0;
+  }
+
+  async function checkService() {
+    var base;
+    try {
+      base = getApiBase();
+    } catch (error) {
+      setResult("API configuration required", error.message, "error");
+      return false;
+    }
+
+    checkButton.disabled = true;
+    checkButton.textContent = "Checking…";
+    setModelState("CHECKING", "Connecting to local API", false);
+
+    try {
+      var response = await fetch(base + "/api/v1/health", {
+        method: "GET",
+        headers: { "Accept": "application/json" }
+      });
+      var payload = await response.json().catch(function () { return {}; });
+
+      if (!response.ok) {
+        throw new Error(payload.detail || "The inference service returned HTTP " + response.status + ".");
+      }
+
+      if (payload.model_loaded) {
+        setModelState("READY", payload.model_name || "Model loaded", true);
+        setResult("AI service connected", "The inference API reports a loaded model. Select a component profile and inspect an image.", "pass");
+        return true;
+      }
+
+      setModelState("NO MODEL", "API is online; weights file missing", false);
+      setResult("AI model not installed", payload.message || "The API is online but has no trained model weights. Add the evaluated ForgeGuard model file before inspecting components.", "error");
+      return false;
+    } catch (error) {
+      setModelState("OFFLINE", "Start the FastAPI service", false);
+      setResult("Cannot reach inference API", error.message + " Start the API locally and allow the browser origin in CORS settings.", "error");
+      return false;
+    } finally {
+      checkButton.disabled = false;
+      checkButton.textContent = "Check service";
+    }
+  }
+
+  async function inspectBlob(blob, filename, source) {
+    if (activeRequest) return;
+    activeRequest = true;
+    inspectButton.disabled = true;
+    setResult("Analysing inspection frame", "Uploading the captured image to the configured ForgeGuard inference API…", "");
+
+    try {
+      var base = getApiBase();
+      var formData = new FormData();
+      formData.append("file", blob, filename || "forgeguard-inspection.jpg");
+      formData.append("component_category", componentSelect.value);
+      formData.append("station", "station-01");
+
+      var response = await fetch(base + "/api/v1/inspect", {
+        method: "POST",
+        body: formData
+      });
+      var payload = await response.json().catch(function () { return {}; });
+
+      if (!response.ok) {
+        throw new Error(payload.detail || "Inspection request failed with HTTP " + response.status + ".");
+      }
+
+      var detections = Array.isArray(payload.detections) ? payload.detections : [];
+      var verdict = String(payload.verdict || "REVIEW").toUpperCase();
+
+      if (lastCapturedBlob) {
+        var bitmap = await createImageBitmap(lastCapturedBlob);
+        drawDetections(bitmap, detections);
+        bitmap.close();
+      }
+
+      renderDetectionList(detections);
+      addHistoryRecord(payload, componentSelect.value);
+
+      var messages = {
+        PASS: "No labelled defect was detected by the configured model in this frame. Verify lighting, positioning and the model's validation scope before accepting the part.",
+        REVIEW: "The model or inspection policy requires human verification. Review the frame and detections before deciding.",
+        REJECT: "The configured model detected one or more defects above the configured reject threshold. A quality inspector must confirm disposition."
+      };
+
+      var kind = verdict === "PASS" ? "pass" : verdict === "REJECT" ? "reject" : "review";
+      var scoreText = detections.length
+        ? " Highest returned detection score: " + detections.reduce(function (max, d) {
+            return Math.max(max, Number(d.confidence) || 0);
+          }, 0).toFixed(3) + "."
+        : "";
+
+      setResult(verdict + " · Inspection complete", (messages[verdict] || "Review the model response with a quality inspector.") + scoreText, kind);
+      setModelState("READY", payload.model_version || "Model loaded", true);
+      cameraResolution.textContent = source === "camera"
+        ? canvas.width + " × " + canvas.height + " · CAMERA FRAME"
+        : canvas.width + " × " + canvas.height + " · UPLOADED IMAGE";
+    } catch (error) {
+      var detail = error.message || "Unknown inference error.";
+      if (detail.indexOf("Failed to fetch") >= 0 || detail.indexOf("NetworkError") >= 0) {
+        detail = "Could not reach the API. Confirm it is running at the configured URL and that CORS allows this website.";
+      }
+      setResult("Inspection unavailable", detail, "error");
+    } finally {
+      activeRequest = false;
+      inspectButton.disabled = !mediaStream;
+    }
+  }
+
+  async function captureAndInspect() {
+    if (!mediaStream || video.readyState < 2) {
+      setResult("Camera not ready", "Start the camera and wait until a video frame is available.", "error");
+      return;
+    }
+
+    var width = video.videoWidth;
+    var height = video.videoHeight;
+    if (!width || !height) {
+      setResult("No camera frame", "The browser has not received a usable camera frame yet.", "error");
+      return;
+    }
+
+    var frameCanvas = document.createElement("canvas");
+    frameCanvas.width = width;
+    frameCanvas.height = height;
+    var context = frameCanvas.getContext("2d");
+    context.drawImage(video, 0, 0, width, height);
+
+    lastCapturedBlob = await new Promise(function (resolve) {
+      frameCanvas.toBlob(resolve, "image/jpeg", 0.9);
+    });
+
+    if (!lastCapturedBlob) {
+      setResult("Capture failed", "The browser could not encode the camera frame.", "error");
+      return;
+    }
+
+    await inspectBlob(lastCapturedBlob, "camera-frame.jpg", "camera");
+  }
+
+  async function startCamera() {
+    if (!window.isSecureContext) {
+      setResult("Secure connection required", "Camera access requires HTTPS or localhost. Open the GitHub Pages HTTPS site or run the project on localhost.", "error");
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setResult("Camera API unavailable", "This browser does not expose the camera API. Use a current browser on HTTPS or localhost.", "error");
+      return;
+    }
+
+    startButton.disabled = true;
+    startButton.textContent = "Requesting camera…";
+
+    try {
+      if (mediaStream) stopCamera();
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      });
+
+      video.srcObject = mediaStream;
+      video.hidden = false;
+      canvas.hidden = true;
+      placeholder.hidden = true;
+      await video.play();
+
+      video.addEventListener("loadedmetadata", function () {
+        cameraResolution.textContent = video.videoWidth + " × " + video.videoHeight;
+      }, { once: true });
+
+      setCameraState(true, "Camera active");
+      liveIndicator.classList.add("is-live");
+      inspectButton.disabled = false;
+      stopButton.disabled = false;
+      setResult("Camera connected", "Place one component in the frame, avoid glare, and capture an inspection image.", "");
+    } catch (error) {
+      mediaStream = null;
+      var message = error.name === "NotAllowedError"
+        ? "Camera permission was denied. Allow camera access for this site in your browser settings."
+        : error.name === "NotFoundError"
+          ? "No camera device was found. Connect a webcam or use the image-upload option."
+          : error.name === "NotReadableError"
+            ? "The camera is busy in another application. Close other camera apps and try again."
+            : error.message || "The browser could not start the camera.";
+      setResult("Camera unavailable", message, "error");
+      setCameraState(false, "Camera unavailable");
+    } finally {
+      startButton.disabled = false;
+      startButton.innerHTML = "<span>▶</span> Start camera";
+    }
+  }
+
+  function stopCamera() {
+    if (mediaStream) {
+      mediaStream.getTracks().forEach(function (track) {
+        track.stop();
+      });
+    }
+    mediaStream = null;
+    video.srcObject = null;
+    video.hidden = true;
+    inspectButton.disabled = true;
+    stopButton.disabled = true;
+    startButton.disabled = false;
+    startButton.innerHTML = "<span>▶</span> Start camera";
+    setCameraState(false, "Camera offline");
+    cameraResolution.textContent = "NO VIDEO SIGNAL";
+    if (!lastCapturedBlob) placeholder.hidden = false;
+  }
+
+  async function inspectUploadedImage(file) {
+    if (!file) return;
+
+    var acceptedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!acceptedTypes.includes(file.type)) {
+      setResult("Unsupported image", "Choose a PNG, JPEG or WebP image.", "error");
+      imageInput.value = "";
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setResult("Image too large", "Choose an image smaller than 8 MB.", "error");
+      imageInput.value = "";
+      return;
+    }
+
+    try {
+      var bitmap = await createImageBitmap(file);
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+      bitmap.close();
+
+      video.hidden = true;
+      canvas.hidden = false;
+      placeholder.hidden = true;
+      lastCapturedBlob = file;
+      cameraResolution.textContent = canvas.width + " × " + canvas.height + " · UPLOADED IMAGE";
+      await inspectBlob(file, file.name, "upload");
+    } catch (error) {
+      setResult("Image could not be opened", error.message || "Choose another image file.", "error");
+    } finally {
+      imageInput.value = "";
+    }
+  }
+
+  startButton.addEventListener("click", startCamera);
+  stopButton.addEventListener("click", stopCamera);
+  inspectButton.addEventListener("click", captureAndInspect);
+  imageInput.addEventListener("change", function () {
+    inspectUploadedImage(imageInput.files && imageInput.files[0]);
+  });
+  checkButton.addEventListener("click", checkService);
+
+  page.querySelector("#clear-vision-history").addEventListener("click", function () {
+    sessionHistory = [];
+    sessionCounts = { PASS: 0, REVIEW: 0, REJECT: 0 };
+    updateSessionMetrics();
+    historyBody.replaceChildren();
+    historyTable.hidden = true;
+    historyEmpty.hidden = false;
+    historyEmpty.textContent = "Session history cleared. New inspection records will appear here.";
+  });
+
+  window.addEventListener("beforeunload", stopCamera);
+  updateSessionMetrics();
+  setCameraState(false, "Camera offline");
+  setModelState("OFFLINE", "Connect local inference API", false);
+  clearDetections();
+  checkService();
 }
