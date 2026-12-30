@@ -28,7 +28,7 @@ The current release includes the **HTML foundation (Phase 1)**, **CSS design sys
 | Area | Current state |
 |---|---|
 | Landing page and navigation | HTML pages and links are available |
-| Shared visual system | Responsive CSS design system is applied across all six pages |
+| Shared visual system | Responsive CSS design system is shared across seven pages |
 | Dashboard workspace | Dedicated sidebar, KPI cards, analytics panels, and recent activity table |
 | Employee sign-in and registration | Native validation and demo feedback; no authentication or account creation |
 | Defect submission | Native validation, local image previews, and browser-side file checks; no upload or data persistence |
@@ -59,7 +59,7 @@ The published website is served from the repository's `docs/` directory.
 ## Proposed workflow
 
 1. **Report** — an operator records product, batch, production-line, defect, and image details.
-2. **Analyze** — a future AI service may suggest a defect class for supported images.
+2. **Analyze** — the Vision QC page submits a camera snapshot to the local FastAPI endpoint; a validated checkpoint is required for anomaly detections.
 3. **Review** — a quality inspector verifies or corrects the suggestion.
 4. **Resolve** — the responsible team records corrective action and updates the report status.
 
@@ -75,12 +75,12 @@ flowchart TD
     B --> C["Spring Boot REST API"]
     C --> D[("MySQL Database")]
     C --> E["Python FastAPI AI Service"]
-    E --> F["Image Classification Model"]
+    E --> F["YOLO Defect-Region Detector"]
     F --> C
     C --> G["Inspector Review & Corrective Action"]
 ```
 
-The browser will communicate with the Spring Boot API. The backend will handle authorization, report workflow, data persistence, and controlled requests to the AI service. Model output will be stored as a suggestion awaiting inspector review.
+The local Vision QC page currently communicates directly with the FastAPI vision service for development inference. The planned Spring Boot API and MySQL layer will later handle authentication, report workflow, persistence, and controlled access to the AI service. Model output remains advisory and must be reviewed by a quality inspector.
 
 ## Technology stack
 
@@ -88,11 +88,11 @@ The browser will communicate with the Spring Boot API. The backend will handle a
 |---|---|---|
 | Page structure | HTML5 | **Implemented in Phase 1** |
 | Styling and responsive layout | CSS3 | **Implemented in Phase 2** |
-| Browser interactions | Vanilla JavaScript | **Phase 3 in progress** |
+| Browser interactions | Vanilla JavaScript | **Implemented in Phase 3** |
 | Core application API | Java, Spring Boot | Planned |
 | Data persistence | MySQL | Planned |
 | AI inference API | Python, FastAPI | **Implemented as a local service scaffold; requires trained weights** |
-| Vision model | Ultralytics YOLO26 detection model | Training pipeline scaffolded; no ForgeGuard checkpoint trained yet |
+| Vision model | Ultralytics YOLO26 detection model | One-class `defect_region` training pipeline scaffolded; no ForgeGuard checkpoint trained yet |
 | Static hosting | GitHub Pages | **Configured** |
 | Version control | Git and GitHub | In use |
 
@@ -121,10 +121,40 @@ Python 3 is required.
 ```bash
 git clone https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal.git
 cd forgeguard-manufacturing-defect-portal
-python3 -m http.server 5500
+python3 -m http.server 5500 --directory docs
 ```
 
-Open [http://localhost:5500/docs/](http://localhost:5500/docs/) in your browser. Stop the server with `Ctrl+C`.
+Open [http://localhost:5500/](http://localhost:5500/) in your browser. This serves the `docs/` folder at the root, so the Vision QC page can access camera APIs on localhost. Stop the server with `Ctrl+C`.
+
+## Run the Vision Inspection API locally
+
+The camera page uses a separate local FastAPI service. From the repository root, create and activate an environment, then install the API dependencies:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r api/requirements.txt
+uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8000 --reload
+```
+
+Check model readiness at [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health). Until `models/forgeguard-best.pt` is installed, the API reports `model_loaded: false` and inspection requests return HTTP 503.
+
+### Prepare the starter multi-category dataset
+
+The first baseline uses the [VisA visual anomaly dataset](https://github.com/amazon-science/spot-diff), which contains 12 object subsets and pixel-level anomaly masks. The dataset is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); retain attribution. It is a research benchmark and does not replace target factory images.
+
+Follow [api/datasets/README.md](api/datasets/README.md) to download VisA and the official high-shot split, then run:
+
+```bash
+python api/datasets/prepare_visa_yolo.py \
+  --visa-root api/datasets/VisA \
+  --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
+  --output api/datasets/forgeguard-data
+
+python api/train.py --data api/datasets/forgeguard.yaml --epochs 100 --imgsz 640 --batch 8
+```
+
+Review validation/test results and inspect predictions before copying the best checkpoint to `models/forgeguard-best.pt`. The first model detects a generic `defect_region`; detailed defect-type classification is a later enhancement.
 
 ## Deployment
 
