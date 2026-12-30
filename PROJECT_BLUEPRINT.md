@@ -53,7 +53,7 @@ For the first portfolio MVP, implement the operator, inspector, and manager work
 3. Defect report submission with production details and image upload.
 4. Defect report list with search and filters.
 5. Report detail and inspection review.
-6. AI-assisted image classification for a deliberately limited set of defect categories.
+6. AI-assisted visual anomaly segmentation/localization for supported component categories; defect-type classification is a later, separately validated capability.
 7. Human confirmation or correction of AI suggestions.
 8. Status tracking and corrective-action notes.
 9. Basic analytics and exportable report summaries.
@@ -101,7 +101,7 @@ Additional terminal or exception states may include `REJECTED` and `ESCALATED`. 
 | Core backend | Java + Spring Boot | Authentication, authorization, report workflow, business rules, REST API |
 | Database | MySQL | Users, products, batches, reports, analysis, actions, audit history |
 | AI service | Python + FastAPI | Image preprocessing and model inference endpoint |
-| Model | Transfer-learning image classifier initially | Suggest a supported defect class from an image |
+| Model | YOLO26 semantic segmentation plus a category-specific PatchCore benchmark | Predict pixel-level anomaly regions or a normal-reference anomaly heatmap; select only after validation |
 | Version control | Git + GitHub | Source history, issue tracking, portfolio presentation |
 
 Keep the first frontend as HTML/CSS/JavaScript. React is an optional future refactor, not a requirement for this project's first release. Avoid maintaining two frontend implementations at once.
@@ -122,13 +122,13 @@ Python FastAPI AI service
 Image preprocessing + trained model
             |
             v
-Suggested class + confidence + model version
+Pixel anomaly mask / heatmap + image score + model version
             |
             v
 Spring Boot stores result for inspector review
 ```
 
-The browser should communicate with the Spring Boot API. The AI service should not be exposed as an unrestricted public endpoint. The backend validates uploads, controls access, and calls the AI service.
+The browser should communicate with the Spring Boot API. The AI service should not be exposed as an unrestricted public endpoint. The backend validates uploads, controls access, and calls the AI service. The current local prototype is still a development-only direct browser-to-FastAPI connection.
 
 ## 9. Proposed data model
 
