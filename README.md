@@ -7,7 +7,7 @@
 [![Project Stage](https://img.shields.io/badge/Stage-Phase%204%20Semantic%20Vision%20QC-0f766e)](PROJECT_BLUEPRINT.md)
 [![Repository](https://img.shields.io/badge/Repository-Public-181717?logo=github)](https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal)
 
-**ForgeGuard** is a portfolio project for multi-category manufacturing quality inspection. Its frontend now includes a camera-based Vision QC workspace, and the repository contains a FastAPI inference scaffold plus a YOLO training pipeline. A trained ForgeGuard model and labelled dataset are not included yet, so real defect predictions are not active.
+**ForgeGuard** is a portfolio project for multi-category manufacturing quality inspection. Its frontend now includes a camera-based Vision QC workspace, and the repository contains a FastAPI inference scaffold plus a YOLO26 semantic segmentation training pipeline. A trained ForgeGuard model and labelled dataset are not included yet, so real defect predictions are not active.
 
 <p align="center">
   <a href="https://hariharan2604-git.github.io/forgeguard-manufacturing-defect-portal/"><strong>Open the live prototype →</strong></a>
