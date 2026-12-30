@@ -453,6 +453,18 @@ The PCB2 diagnostic first failed because Lightning checkpoint restoration found 
 
 After pulling the changes, rerun the PCB2 diagnostic using the existing checkpoint. No retraining is required unless checkpoint restoration or prediction fails for a new, separately identified reason.
 
+
+
+#### PCB2 raw-map diagnostic — 30 December 2026
+
+The PatchCore validation diagnostic successfully predicted all 99 PCB2 validation images (90 normal, 9 anomalous). Missing masks for `val/good` samples were correctly treated as all-zero masks; the official test split was not accessed.
+
+Default post-processor micro pixel F1: 0.048595. Default pixel counts: TP 17,967; FP 686,017; FN 17,511.
+
+The validation-only raw anomaly-map threshold sweep reported its best tested point at threshold 0.49113870: pixel F1 0.048563, precision 0.025440, recall 0.533232. Nearby sweep points also had very low precision/F1. This indicates that simply replacing the default threshold with the best threshold in this coarse sweep does not solve PCB2's mask-quality problem; the current maps/post-processing produce a very large false-positive area. Do not deploy the sweep threshold.
+
+The earlier PatchCore test metrics reported pixel AUROC 0.99094 and pixel AUPRO 0.96785. High ranking/region-overlap metrics can coexist with poor thresholded F1 when false-positive area is high; this gap requires visual inspection of `validation_anomaly_maps.jpg`, per-image error analysis, and a careful check of mask/heatmap resizing and post-processing. The threshold sweep uses validation labels and is diagnostic only. The held-out test split remains untouched.
+
 #### PatchCore PCB2 validation pilot — 30 December 2026
 
 The fourth category-specific normal-only PatchCore pilot completed on PCB2. Validation metrics:
