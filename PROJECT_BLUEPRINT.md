@@ -461,7 +461,7 @@ The PatchCore validation diagnostic successfully predicted all 99 PCB2 validatio
 
 Default post-processor micro pixel F1: 0.048595. Default pixel counts: TP 17,967; FP 686,017; FN 17,511.
 
-The validation-only raw anomaly-map threshold sweep reported its best tested point at threshold 0.49113870: pixel F1 0.048563, precision 0.025440, recall 0.533232. Nearby sweep points also had very low precision/F1. This indicates that simply replacing the default threshold with the best threshold in this coarse sweep does not solve PCB2's mask-quality problem; the current maps/post-processing produce a very large false-positive area. Do not deploy the sweep threshold.
+The first threshold sweep (best tested threshold 0.49113870, F1 0.048563) is superseded and must not be used to rule out threshold/resizing issues. It thresholded the lower-resolution anomaly map first and then enlarged a binary mask using nearest-neighbour interpolation, which can distort small defects. The diagnostic now bilinearly resizes continuous anomaly scores to native image/mask resolution BEFORE thresholding and tests 50 quantiles. Re-run it to obtain corrected metrics. All threshold sweeps use the same validation labels and remain exploratory only; do not deploy a validation-selected threshold.
 
 The earlier PatchCore test metrics reported pixel AUROC 0.99094 and pixel AUPRO 0.96785. High ranking/region-overlap metrics can coexist with poor thresholded F1 when false-positive area is high; this gap requires visual inspection of `validation_anomaly_maps.jpg`, per-image error analysis, and a careful check of mask/heatmap resizing and post-processing. The threshold sweep uses validation labels and is diagnostic only. The held-out test split remains untouched.
 
@@ -494,7 +494,7 @@ The diagnostic script now also writes `error_case_anomaly_maps.jpg`, containing 
 
 #### PCB2 visual review — 30 December 2026
 
-The generated contact sheet shows diffuse anomaly activations across substantial portions of some PCB boards. Several normal validation images also show warm/high-activation regions over board structures, while some anomalous samples show broad or fragmented predicted masks rather than tight localization. This is visually consistent with high false-positive area; it suggests the normal-reference model is responding to normal PCB structure/appearance variation as well as defects. This is a qualitative interpretation of the sampled contact sheet, not a proven root cause.
+The original contact sheet showed diffuse activations across some PCB boards, including normal samples, and broad/fragmented predicted masks on some anomalous samples. However, that first visualization independently min-max normalized each image's heatmap, so color intensity could not be compared across images and may exaggerate weak local variation. The diagnostic now uses one shared robust score range (validation-wide 1st to 99.5th percentile) for the category contact sheet. Re-inspect the regenerated image before making cross-image intensity or root-cause claims. Spatial observations from the first sheet remain qualitative and are not proof of the underlying cause.
 
 Default mask counts across 99 validation images: TP 17,967, FP 686,017, FN 17,511; derived precision 0.02552, recall 0.50643, F1 0.048595. The nine-point validation-only threshold sweep's best tested point was threshold 0.4911386967, precision 0.02544, recall 0.53323, F1 0.048563. Since this coarse sweep did not materially improve F1, do not treat threshold adjustment alone as a solution.
 
@@ -734,3 +734,8 @@ git push origin main
 
 The deployed site is still the Phase 1 static HTML prototype. Forms do not persist data, authentication is not implemented, dashboard data is illustrative, filters are not functional, and AI inference is not connected. Do not use real employee, customer, or confidential production data.
 
+
+
+#### Corrected native-resolution diagnostic — 30 December 2026
+
+The diagnostic now (1) bilinearly resizes continuous anomaly scores to each original image/mask size before applying candidate thresholds, (2) evaluates 50 validation score quantiles instead of the former 9-point coarse sweep, and (3) uses a shared validation-wide robust heatmap scale so colors are comparable across images in the category. It also records raw map dimensions, native image dimensions and per-map score ranges in `per_image.csv`, and writes these interpolation/normalization settings into `threshold_diagnostics.json`. Previous threshold-sweep F1 results are superseded; rerun PCB2 diagnostics before drawing conclusions about whether thresholding can resolve the low pixel F1.
