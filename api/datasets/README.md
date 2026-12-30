@@ -411,3 +411,27 @@ Next diagnostics before changing the model:
 5. Evaluate a background/PCB-region-of-interest mask or controlled image registration only if native-resolution review confirms the false activations occur outside true defect regions.
 
 Do not tune against the official test split. The current result remains validation-only; keep PCB2 out of camera deployment.
+
+
+#### PCB2 worst-case per-image analysis — 30 December 2026
+
+The per-image CSV identifies the main failure cases:
+
+Highest false-positive normal samples:
+- `pcb2_008532.jpg`: 65,972 false-positive pixels; image score 0.9267.
+- `pcb2_008502.jpg`: 24,783 false-positive pixels; image score 0.6415.
+- `pcb2_008527.jpg`: 5,210 false-positive pixels; image score 0.5273.
+- `pcb2_008557.jpg`: 4,736 false-positive pixels; image score 0.5271.
+- `pcb2_008499.jpg`: 179 false-positive pixels; image score 0.5002.
+
+Most missed anomalous samples:
+- `pcb2_009082.jpg`: recall 0; 6,515 missed defect pixels.
+- `pcb2_009080.jpg`: recall 0; 2,550 missed defect pixels.
+- `pcb2_009078.jpg`: recall 0; 2,390 missed defect pixels.
+- `pcb2_009076.jpg`: precision 0.0161, recall 0.2317; 2,106 missed pixels.
+- `pcb2_009079.jpg`: precision 0.2791, recall 0.6779; 1,861 missed pixels.
+- `pcb2_009081.jpg`: precision 0.2587, recall 0.7687; 1,522 missed pixels.
+
+This establishes two distinct error modes: some normal boards receive broad anomaly predictions, while some defective boards receive no predicted pixels. Do not assume a single global threshold can solve both. The screenshot-derived qualitative interpretation remains provisional until these specific originals, masks, raw maps, and predictions are inspected at a useful scale.
+
+The diagnostic script now also writes `error_case_anomaly_maps.jpg`, containing the highest false-positive normal images and the most-missed anomalous images, each with original, ground truth, raw anomaly map, and default mask panels.
