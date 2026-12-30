@@ -371,6 +371,8 @@ YOLO26 semantic segmentation assigns a class ID to every pixel and returns a den
 - `api/datasets/audit_visa_semantic.py` — validates image/mask pairs, dimensions, pixel class IDs, and normal/anomaly mask consistency.
 - `api/datasets/preview_visa_semantic.py` — creates contact sheets showing exact pixel-mask overlays on source images.
 - `api/train_semantic.py` — YOLO26 semantic training runner, defaulting to `yolo26n-sem-ade20k.pt` and conservative Apple MPS settings.
+- `api/preview_semantic_predictions.py` — compares validation predictions with ground-truth masks and reports sampled foreground precision, recall, IoU, and Dice.
+- Semantic training exposes `--cls-pw` for pixel-frequency class weighting; the first smoke test used `0.0` (disabled), so the next diagnostic run will test a moderate `0.25` value.
 - `api/evaluate_semantic.py` — evaluates a frozen checkpoint on the held-out test split separately from training/model selection.
 - `api/datasets/prepare_visa_yolo.py`, `api/train.py`, and `api/datasets/forgeguard.yaml` remain as the earlier detection-only comparison baseline.
 - VisA is a CC BY 4.0 research benchmark with 12 object subsets and pixel-level masks. It does not cover every industrial component family in ForgeGuard's intended scope; target-factory images are still required.
@@ -435,7 +437,8 @@ After review, install the checkpoint as `models/forgeguard-semantic-best.pt` and
 - [x] Add YOLO26 semantic training and held-out evaluation scripts.
 - [x] Render base64 semantic masks and connected regions in the browser.
 - [ ] Generate the semantic dataset on the user's Mac and run the new audit.
-- [ ] Complete the semantic training smoke test on Apple MPS.
+- [x] Complete the unweighted semantic training smoke test on Apple MPS.
+- [ ] Diagnose foreground predictions and compare pixel-frequency class weighting (`cls_pw=0.25`).
 - [ ] Train, validate, and evaluate a frozen semantic checkpoint.
 - [ ] Calibrate anomaly-area decision thresholds on validation data.
 - [ ] Install the checkpoint and test real webcam inference end to end.
