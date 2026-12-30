@@ -3805,3 +3805,40 @@ hr {
     flex-direction: column;
   }
 }
+
+
+.page--vision .vision-button--scan {
+  border-color: #42635f;
+  background: #15342f;
+  color: #a5d9c7;
+}
+
+.page--vision .vision-button--scan:hover:not(:disabled) {
+  border-color: #5a9a87;
+  background: #1b473e;
+}
+
+.page--vision .vision-button--scan.is-scanning {
+  border-color: #8b4647;
+  background: #3a242b;
+  color: #ffb2ad;
+}
+
+.page--vision .vision-button--scan.is-scanning:hover {
+  background: #4b2a31;
+}
+
+.page--vision .history-verdict--pass {
+  color: #5bd494 !important;
+  font-weight: 850;
+}
+
+.page--vision .history-verdict--review {
+  color: #e8b653 !important;
+  font-weight: 850;
+}
+
+.page--vision .history-verdict--reject {
+  color: #ef7779 !important;
+  font-weight: 850;
+}
