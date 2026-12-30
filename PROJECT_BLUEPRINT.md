@@ -445,6 +445,14 @@ The category metrics are not a pooled score. Compare categories individually, in
 
 
 
+
+
+### PatchCore checkpoint/evaluator consistency fix
+
+The PCB2 diagnostic first failed because Lightning checkpoint restoration found a mismatch between the model's saved custom evaluator and the evaluator reconstructed by the diagnostic script. The repository now centralizes the exact metric configuration in `api/patchcore_metrics.py`. Both `train_patchcore.py` and `diagnose_patchcore_validation.py` call `build_patchcore_evaluator()`, keeping validation/test metric modules and ordering consistent. The diagnostic Engine also keeps checkpointing enabled to match Anomalib's default `ModelCheckpoint` callback.
+
+After pulling the changes, rerun the PCB2 diagnostic using the existing checkpoint. No retraining is required unless checkpoint restoration or prediction fails for a new, separately identified reason.
+
 #### PatchCore PCB2 validation pilot — 30 December 2026
 
 The fourth category-specific normal-only PatchCore pilot completed on PCB2. Validation metrics:
