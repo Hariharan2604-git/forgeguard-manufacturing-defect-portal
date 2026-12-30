@@ -7,11 +7,4 @@ val: images/val
 test: images/test
 
 names:
-  0: scratch
-  1: crack
-  2: dent
-  3: corrosion
-  4: deformation
-  5: missing_component
-  6: surface_contamination
-  7: misalignment
+  0: defect_region
