@@ -345,3 +345,8 @@ PatchCore is the stronger current candidate on candle. Image AUROC is a useful s
 ### Capsules PatchCore pilot result (validation only)
 
 The Anomalib PatchCore capsules pilot completed successfully. Validation metrics: image AUROC 0.7181069851, image F1 0.5000, pixel AUROC 0.9879207015, pixel F1 0.6591337323, and pixel AUPRO 0.5270077586. Compared with candle, pixel F1 is higher, but image AUROC and AUPRO are lower. This confirms category-dependent behavior. Inspect anomaly heatmaps and sample-level results before model selection; do not infer production readiness from AUROC alone. The held-out test split was not accessed.
+
+
+### PCB1 PatchCore pilot result (validation only)
+
+The Anomalib PatchCore PCB1 pilot completed successfully. Validation metrics: image AUROC 0.9530864954, image F1 0.7142857313, pixel AUROC 0.9996771216, pixel F1 0.8582490683, and pixel AUPRO 0.9685649872. These are encouraging for the PCB1 subset, but visual anomaly-map review and sample-level error analysis are still required. This is validation-only and does not establish production readiness or generalization to other PCB categories. The held-out test split was not accessed.
