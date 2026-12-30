@@ -29,9 +29,10 @@ The current release includes the **HTML foundation (Phase 1)** and the **CSS des
 |---|---|
 | Landing page and navigation | HTML pages and links are available |
 | Shared visual system | Responsive CSS design system is applied across all six pages |
+| Dashboard workspace | Dedicated sidebar, KPI cards, analytics panels, and recent activity table |
 | Employee sign-in and registration | Form structures only; no authentication |
 | Defect submission | Form structure and image-file input; no data persistence |
-| Quality dashboard | Static illustrative metrics and sample records |
+| Quality dashboard | Responsive quality-operations workspace with illustrative KPIs, category/severity analytics, recent reports, and AI readiness status |
 | Defect reports | Static table and filter-form structure; filters are not functional |
 | AI image inspection | Planned; no model or inference endpoint is connected |
 | Backend and database | Planned; no API or database is connected |
