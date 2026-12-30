@@ -96,7 +96,6 @@ def main() -> None:
         model = YOLO(args.weights)
         train_options = {
             "data": str(temp_path),
-            "task": "semantic",
             "epochs": args.epochs,
             "imgsz": args.imgsz,
             "batch": args.batch,
