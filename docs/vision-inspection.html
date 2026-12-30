@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071521">
+  <meta name="description" content="ForgeGuard Vision Inspection — camera-assisted manufacturing defect inspection workspace.">
+  <title>Vision Inspection | ForgeGuard</title>
+  <link rel="stylesheet" href="/forgeguard-manufacturing-defect-portal/styles.css?v=3.0.0">
+  <script defer src="/forgeguard-manufacturing-defect-portal/app.js?v=4.0.0"></script>
+</head>
+<body class="page--vision">
+  <a class="vision-skip" href="#vision-main">Skip to inspection workspace</a>
+
+  <header class="vision-topbar">
+    <a class="vision-brand" href="index.html" aria-label="ForgeGuard home">
+      <span class="vision-brand-mark">FG</span>
+      <span><strong>FORGEGUARD</strong><small>VISION QUALITY INSPECTION</small></span>
+    </a>
+    <div class="vision-topbar-right">
+      <span class="vision-environment"><i></i> DEVELOPMENT WORKSPACE</span>
+      <a class="vision-top-link" href="dashboard.html">Quality dashboard</a>
+      <a class="vision-avatar" href="login.html" aria-label="Workspace profile">QT</a>
+    </div>
+  </header>
+
+  <main id="vision-main" class="vision-shell">
+    <aside class="vision-sidebar" aria-label="Vision inspection navigation">
+      <div class="vision-sidebar-nav">
+        <p class="vision-nav-label">QUALITY PLATFORM</p>
+        <a href="dashboard.html"><span>◫</span> Overview</a>
+        <a href="vision-inspection.html" aria-current="page"><span>◎</span> Vision QC <b>LIVE</b></a>
+        <a href="defect-reports.html"><span>▤</span> Defect reports</a>
+        <a href="report-defect.html"><span>＋</span> Report a defect</a>
+        <p class="vision-nav-label vision-nav-label--spaced">WORKSPACE</p>
+        <a href="index.html"><span>⌂</span> Project home</a>
+        <a href="login.html"><span>⇥</span> Sign in</a>
+      </div>
+      <div class="vision-station-card">
+        <span class="station-pulse"></span>
+        <strong>Inspection station</strong>
+        <p>Station 01 <span>·</span> Local device</p>
+        <small id="camera-sidebar-state">Camera offline</small>
+      </div>
+      <p class="vision-sidebar-foot">FORGEGUARD VISION <span>v2.0</span></p>
+    </aside>
+
+    <section class="vision-content">
+      <div class="vision-heading">
+        <div>
+          <p class="vision-eyebrow">VISION QUALITY CONTROL <span>/</span> CAMERA INSPECTION</p>
+          <h1>Vision Quality Inspection</h1>
+          <p>Inspect multiple manufacturing component categories with a camera and a configured defect-detection model.</p>
+        </div>
+        <div class="vision-heading-actions">
+          <label class="vision-select-label" for="component-category">Component profile</label>
+          <select id="component-category" class="vision-select">
+            <option value="general_component">General component</option>
+            <option value="metal_component">Metal component</option>
+            <option value="machined_part">Machined part</option>
+            <option value="automotive_part">Automotive component</option>
+            <option value="electronic_component">Electronic / PCB</option>
+            <option value="plastic_component">Plastic moulded part</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="vision-notice" role="note">
+        <span>!</span>
+        <p><strong>Model readiness:</strong> the camera interface is ready, but a trained ForgeGuard weights file must be installed and evaluated before the system can issue real PASS / REVIEW / REJECT results. No sample prediction is presented as real.</p>
+      </div>
+
+      <section class="vision-metrics" aria-label="Session inspection metrics">
+        <article class="vision-metric vision-metric--pass">
+          <span class="vision-metric-label">PASS</span>
+          <strong id="vision-pass-count">0</strong>
+          <small>Current browser session</small>
+        </article>
+        <article class="vision-metric vision-metric--review">
+          <span class="vision-metric-label">REVIEW</span>
+          <strong id="vision-review-count">0</strong>
+          <small>Requires human verification</small>
+        </article>
+        <article class="vision-metric vision-metric--reject">
+          <span class="vision-metric-label">REJECT</span>
+          <strong id="vision-reject-count">0</strong>
+          <small>Defect detected by configured model</small>
+        </article>
+        <article class="vision-metric vision-metric--service">
+          <span class="vision-metric-label">AI MODEL</span>
+          <strong id="vision-model-state">OFFLINE</strong>
+          <small id="vision-model-detail">Connect local inference API</small>
+        </article>
+      </section>
+
+      <div class="vision-work-grid">
+        <section class="vision-panel vision-camera-panel" aria-labelledby="camera-panel-title">
+          <div class="vision-panel-heading">
+            <div>
+              <p class="vision-section-kicker">CAMERA INPUT</p>
+              <h2 id="camera-panel-title">Live inspection station</h2>
+            </div>
+            <span class="vision-live-indicator" id="camera-live-indicator"><i></i> CAMERA OFFLINE</span>
+          </div>
+
+          <div class="vision-camera-stage" id="camera-stage">
+            <video id="camera-video" autoplay muted playsinline aria-label="Live manufacturing component camera feed"></video>
+            <canvas id="inspection-canvas" hidden aria-label="Captured component image with AI detection annotations"></canvas>
+            <div class="vision-camera-placeholder" id="camera-placeholder">
+              <span class="camera-placeholder-icon">◎</span>
+              <strong>Camera preview is waiting</strong>
+              <p>Connect a webcam, place a component in view, then capture a frame for inspection.</p>
+            </div>
+            <div class="vision-camera-overlay">
+              <span class="vision-corner-label">FORGEGUARD VISION · INPUT 01</span>
+              <span class="vision-resolution" id="camera-resolution">NO VIDEO SIGNAL</span>
+            </div>
+          </div>
+
+          <div class="vision-camera-controls">
+            <button class="vision-button vision-button--primary" id="start-camera" type="button"><span>▶</span> Start camera</button>
+            <button class="vision-button" id="capture-inspect" type="button" disabled><span>◎</span> Capture &amp; inspect</button>
+            <button class="vision-button vision-button--quiet" id="stop-camera" type="button" disabled>Stop</button>
+          </div>
+
+          <div class="vision-upload-row">
+            <label class="vision-upload-button" for="vision-image-upload">↑ Upload an inspection image</label>
+            <input id="vision-image-upload" type="file" accept="image/png,image/jpeg,image/webp">
+            <span>PNG · JPG · WEBP · Max 8 MB</span>
+          </div>
+
+          <div class="vision-api-settings">
+            <label for="vision-api-url">Inference API endpoint</label>
+            <div class="vision-api-input-row">
+              <input id="vision-api-url" type="url" value="http://127.0.0.1:8000" spellcheck="false" autocomplete="url">
+              <button type="button" id="check-ai-service">Check service</button>
+            </div>
+            <small>For local development, run the ForgeGuard FastAPI service on port 8000.</small>
+          </div>
+
+          <div class="vision-result-box" id="vision-result" aria-live="polite" role="status">
+            <span class="result-status-dot"></span>
+            <div>
+              <strong id="vision-result-title">Awaiting inspection</strong>
+              <p id="vision-result-message">Start the camera or upload a component image. The model must be connected before a result can be generated.</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="vision-right-column">
+          <section class="vision-panel vision-detection-panel" aria-labelledby="detection-title">
+            <div class="vision-panel-heading">
+              <div>
+                <p class="vision-section-kicker">MODEL OUTPUT</p>
+                <h2 id="detection-title">Detected defects</h2>
+              </div>
+              <span class="vision-count-badge" id="detection-count">0</span>
+            </div>
+            <div class="vision-detections-empty" id="detections-empty">
+              <span>⌗</span>
+              <strong>No inspection results yet</strong>
+              <p>Defect classes and location boxes will appear here after a configured model analyses an image.</p>
+            </div>
+            <ul class="vision-detection-list" id="detection-list"></ul>
+          </section>
+
+          <section class="vision-panel vision-model-panel" aria-labelledby="model-panel-title">
+            <div class="vision-panel-heading">
+              <div>
+                <p class="vision-section-kicker">MODEL CONFIGURATION</p>
+                <h2 id="model-panel-title">Inspection model</h2>
+              </div>
+              <span class="vision-model-tag">YOLO</span>
+            </div>
+            <dl class="vision-model-details">
+              <div><dt>Model status</dt><dd id="model-config-status">Not connected</dd></div>
+              <div><dt>Model file</dt><dd>forgeguard-best.pt</dd></div>
+              <div><dt>Supported profiles</dt><dd>Multi-category</dd></div>
+              <div><dt>Inference mode</dt><dd>Single frame / manual</dd></div>
+            </dl>
+            <p class="vision-model-note">The model file is not included yet. Train on labelled defect images and validate it on a held-out test set before using inspection decisions.</p>
+            <a href="https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal/tree/main/api" target="_blank" rel="noopener noreferrer">View AI service scaffold ↗</a>
+          </section>
+        </div>
+      </div>
+
+      <section class="vision-panel vision-history-panel" aria-labelledby="history-title">
+        <div class="vision-panel-heading">
+          <div>
+            <p class="vision-section-kicker">SESSION ACTIVITY</p>
+            <h2 id="history-title">Recent inspections</h2>
+          </div>
+          <button class="vision-clear-button" id="clear-vision-history" type="button">Clear session history</button>
+        </div>
+        <div class="vision-history-empty" id="history-empty">Inspection records from this browser session will appear here. They are not saved to a database.</div>
+        <div class="vision-history-table-wrap">
+          <table class="vision-history-table" id="vision-history-table" hidden>
+            <thead><tr><th>Time</th><th>Component profile</th><th>Result</th><th>Detected defects</th><th>Model score</th></tr></thead>
+            <tbody id="vision-history-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="vision-footer">
+        <span>FORGEGUARD VISION INSPECTION</span>
+        <span>Human verification required <i></i> Demo workspace</span>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>
