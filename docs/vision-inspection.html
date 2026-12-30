@@ -153,14 +153,14 @@
             <div class="vision-panel-heading">
               <div>
                 <p class="vision-section-kicker">MODEL OUTPUT</p>
-                <h2 id="detection-title">Detected defects</h2>
+                <h2 id="detection-title">Detected anomaly regions</h2>
               </div>
               <span class="vision-count-badge" id="detection-count">0</span>
             </div>
             <div class="vision-detections-empty" id="detections-empty">
               <span>⌗</span>
               <strong>No inspection results yet</strong>
-              <p>Defect classes and location boxes will appear here after a configured model analyses an image.</p>
+              <p>Defect-region boxes will appear here after the configured model analyses an image.</p>
             </div>
             <ul class="vision-detection-list" id="detection-list"></ul>
           </section>
@@ -176,8 +176,8 @@
             <dl class="vision-model-details">
               <div><dt>Model status</dt><dd id="model-config-status">Not connected</dd></div>
               <div><dt>Model file</dt><dd>forgeguard-best.pt</dd></div>
-              <div><dt>Supported profiles</dt><dd>Multi-category</dd></div>
-              <div><dt>Inference mode</dt><dd>Single frame / manual</dd></div>
+              <div><dt>Component profile</dt><dd>Sent as metadata</dd></div>
+              <div><dt>Inference mode</dt><dd>Single frame / periodic scan</dd></div>
             </dl>
             <p class="vision-model-note">The model file is not included yet. Train on labelled defect images and validate it on a held-out test set before using inspection decisions.</p>
             <a href="https://github.com/Hariharan2604-git/forgeguard-manufacturing-defect-portal/tree/main/api" target="_blank" rel="noopener noreferrer">View AI service scaffold ↗</a>
