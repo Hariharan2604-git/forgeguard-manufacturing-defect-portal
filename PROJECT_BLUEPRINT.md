@@ -81,18 +81,7 @@ For the first portfolio MVP, implement the operator, inspector, and manager work
 
 ## 7. Defect categories and workflow
 
-Initial candidate image classes (final classes depend on the dataset):
-
-- Scratch
-- Crack
-- Dent
-- Corrosion
-- Misalignment
-- Missing component
-- Surface contamination
-- Other / uncertain
-
-Treat `Other / uncertain` as a safe fallback rather than forcing every image into a known class. Not every category will necessarily be visually distinguishable from a single photograph.
+Initial Vision QC baseline: one detection class, `defect_region`, to answer whether an anomalous region is present and localize its approximate bounding box across mixed component categories. This does not identify whether a defect is specifically a scratch, crack, dent, or corrosion. Detailed defect-type classes are a later step requiring consistently labelled examples.
 
 Suggested report status values:
 
@@ -370,9 +359,10 @@ The UI provides metadata profiles for general, metal, machined, automotive, elec
 ### Model training scaffold
 
 - `api/train.py` — training runner using the Ultralytics YOLO26n starting checkpoint and a dataset YAML.
-- `api/datasets/forgeguard.yaml` — eight initial defect labels: scratch, crack, dent, corrosion, deformation, missing component, surface contamination, and misalignment.
-- `api/datasets/README.md` — mixed-category image/label folder structure, YOLO bounding-box format, splits, and dataset quality guidance.
-- Add licensed labelled data for every component profile, with normal images and annotated defect examples. The repository currently contains no dataset images or trained weights.
+- `api/datasets/forgeguard.yaml` — one initial detection label: `defect_region`.
+- `api/datasets/README.md` — VisA download, CC BY 4.0 attribution, split handling, one-class YOLO label format, and target-factory data guidance.
+- `api/datasets/prepare_visa_yolo.py` — converts VisA anomaly masks to an enclosing `defect_region` box and creates a validation split from the official training rows.
+- The starter data workflow targets VisA, a CC BY 4.0 benchmark with 12 object subsets, image-level normal/anomaly labels, and pixel-level masks. `api/datasets/prepare_visa_yolo.py` converts the official 2-class-highshot split and masks into one-class YOLO boxes. The repository currently contains no downloaded dataset images or trained weights. VisA is a benchmark, not a substitute for images from the actual factory components and camera environment.
 - Train and validate the model on fixed train/validation/test splits. Tune the detection and reject thresholds from held-out measurements; the current `0.25` and `0.60` values are starting defaults, not validated thresholds.
 
 ### Run the local Vision API
