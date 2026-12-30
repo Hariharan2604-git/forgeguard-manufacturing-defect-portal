@@ -355,3 +355,20 @@ The Anomalib PatchCore PCB1 pilot completed successfully. Validation metrics: im
 ### PCB2 PatchCore pilot result (validation only)
 
 The PatchCore PCB2 pilot completed. Validation metrics: image AUROC 0.9444444776, image F1 0.6250, pixel AUROC 0.9909395576, pixel F1 0.0496544018, and pixel AUPRO 0.9678526521. The high ranking metrics alongside very low thresholded pixel F1 warrant inspection of per-image anomaly maps, mask resizing, post-processing, and threshold behavior. Do not assume threshold tuning alone will resolve it. This is validation-only; the held-out test split was not accessed.
+
+
+### Diagnose PCB2 anomaly maps before starting PCB3
+
+PCB2 reports high ranking metrics but a very low default thresholded pixel F1. Inspect raw maps and the Anomalib post-processor output on validation data before tuning thresholds or moving to the next category:
+
+```bash
+python api/diagnose_patchcore_validation.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --checkpoint runs/forgeguard-patchcore/pcb2/patchcore.ckpt \
+  --device mps \
+  --batch-size 4 \
+  --workers 0
+```
+
+This writes `validation_anomaly_maps.jpg`, `per_image.csv`, and `threshold_diagnostics.json` under `runs/forgeguard-patchcore/pcb2/diagnostics/`. The threshold sweep uses the same validation labels and is diagnostic only; its best F1 is not an unbiased performance estimate and must not be deployed directly. Inspect whether raw maps align with ground-truth masks and whether the default post-processor mask is too conservative or otherwise misaligned. The official test split remains untouched.
