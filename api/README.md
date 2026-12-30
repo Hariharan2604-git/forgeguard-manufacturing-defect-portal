@@ -92,6 +92,10 @@ python api/evaluate_semantic_validation.py \
 
 Review `summary.json`, `per_category.csv`, and `per_image.csv`. The benchmark reports defect precision/recall/IoU/Dice, background IoU, mIoU, pixel accuracy, and image-level AUROC/AP using predicted defect-area fraction. The official test split is not accessed.
 
+### PatchCore PCB1 validation result
+
+PCB1 validation: image AUROC 0.9530864954, image F1 0.7142857313, pixel AUROC 0.9996771216, pixel F1 0.8582490683, and pixel AUPRO 0.9685649872. This is an encouraging category-specific result, but heatmap inspection, sample-level error analysis, and additional category validation remain necessary. The official test split is not used.
+
 ### PatchCore capsules validation result
 
 Capsules validation: image AUROC 0.7181069851, image F1 0.5000, pixel AUROC 0.9879207015, pixel F1 0.6591337323, and pixel AUPRO 0.5270077586. Compared with candle, results are category-dependent: capsules has higher pixel F1 but lower image AUROC and AUPRO. Inspect anomaly heatmaps and sample counts before further conclusions. Test data remains untouched.
