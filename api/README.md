@@ -78,7 +78,55 @@ cp runs/forgeguard-semantic/visa-semantic-baseline/weights/best.pt \
   models/forgeguard-semantic-best.pt
 ```
 
-## 5. Start the FastAPI service
+## 5. Establish model quality before camera integration
+
+Run a full validation evaluation for the weighted YOLO checkpoint (all validation images, not the small preview sample):
+
+```bash
+python api/evaluate_semantic_validation.py \
+  --model runs/semantic/runs/forgeguard-semantic/visa-semantic-weighted-pilot/weights/best.pt \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --split val --imgsz 512 --batch 2 --device mps \
+  --output runs/forgeguard-benchmark/yolo-weighted
+```
+
+Review `summary.json`, `per_category.csv`, and `per_image.csv`. The benchmark reports defect precision/recall/IoU/Dice, background IoU, mIoU, pixel accuracy, and image-level AUROC/AP using predicted defect-area fraction. The official test split is not accessed.
+
+### PatchCore normal-only baseline
+
+PatchCore is a separate one-class benchmark trained on normal images only, one VisA category at a time. Its validation results can be compared to YOLO on the same category-specific validation split.
+
+Create an isolated environment so Anomalib cannot change the current YOLO/FastAPI environment:
+
+```bash
+python3 -m venv .venv-patchcore
+source .venv-patchcore/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r api/requirements-patchcore.txt
+```
+
+Prepare category folders (symlinks by default):
+
+```bash
+python api/datasets/prepare_patchcore_folders.py \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --output api/datasets/forgeguard-patchcore-data
+```
+
+Start with one category:
+
+```bash
+python api/train_patchcore.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category candle --device mps --batch-size 4 --workers 0 \
+  --coreset-ratio 0.05
+```
+
+If MPS is unsupported by a dependency on your installation, use `--device cpu`. The script fits on normal training images and reports validation metrics only. It does not read the official test split. After the candle pilot works, repeat the same configuration for each of the 12 categories.
+
+Do not install either model into the Vision QC camera API until full validation and a final untouched test evaluation support the choice.
+
+## 6. Start the FastAPI service
 
 From the repository root:
 
@@ -91,7 +139,7 @@ uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8000 --reload
 
 The health response reports model readiness and whether decision thresholds are configured. The inspection endpoint returns a base64 PNG anomaly mask, connected-region bounding boxes for display, anomaly pixel count, and anomaly area fraction. It does not persist images or inspection records.
 
-## 6. Connect the frontend
+## 7. Connect the frontend
 
 In a second terminal:
 
@@ -101,7 +149,7 @@ python3 -m http.server 5500 --directory docs
 
 Open `http://localhost:5500/vision-inspection.html`, set the endpoint to `http://127.0.0.1:8000`, and click **Check service**. Allow camera access if using the webcam.
 
-## 7. Decision policy
+## 8. Decision policy
 
 The API returns `REVIEW` by default, including when the semantic mask is empty. It does not assume that no predicted anomaly means a defect-free part.
 
