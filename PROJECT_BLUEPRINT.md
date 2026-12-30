@@ -443,6 +443,33 @@ The category metrics are not a pooled score. Compare categories individually, in
 
 
 
+
+
+#### PatchCore PCB2 validation pilot — 30 December 2026
+
+The fourth category-specific normal-only PatchCore pilot completed on PCB2. Validation metrics:
+
+| Metric | PCB2 validation |
+|---|---:|
+| Image AUROC | 0.9444444776 |
+| Image F1 | 0.6250000000 |
+| Pixel AUROC | 0.9909395576 |
+| Pixel F1 | 0.0496544018 |
+| Pixel AUPRO | 0.9678526521 |
+
+Interpretation: image-level and pixel-level anomaly ranking, plus region-overlap ranking, are promising, but the reported thresholded pixel F1 is very low. This metric pattern warrants inspection of the anomaly-map distribution, mask interpolation, post-processing, and threshold calibration. Do not infer that threshold tuning alone will fix the issue; inspect per-image overlays and false-positive/false-negative masks first. These are validation results, not held-out test results.
+
+Current PatchCore validation tracker:
+
+| Category | Image AUROC | Image F1 | Pixel AUROC | Pixel F1 | Pixel AUPRO |
+|---|---:|---:|---:|---:|---:|
+| Candle | 0.9691 | 0.7143 | 0.9991 | 0.4304 | 0.9767 |
+| Capsules | 0.7181 | 0.5000 | 0.9879 | 0.6591 | 0.5270 |
+| PCB1 | 0.9531 | 0.7143 | 0.9997 | 0.8582 | 0.9686 |
+| PCB2 | 0.9444 | 0.6250 | 0.9909 | 0.0497 | 0.9679 |
+
+The category results show that threshold-dependent pixel-mask quality varies substantially. Inspect PCB2 anomaly maps and calibrate thresholds on validation data before considering deployment. The official test split remains untouched.
+
 #### PatchCore PCB1 validation pilot — 30 December 2026
 
 The third category-specific normal-only PatchCore pilot completed on PCB1. Validation metrics:
