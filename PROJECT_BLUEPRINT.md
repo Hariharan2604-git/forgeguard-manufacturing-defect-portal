@@ -81,7 +81,7 @@ For the first portfolio MVP, implement the operator, inspector, and manager work
 
 ## 7. Defect categories and workflow
 
-Initial Vision QC baseline: one detection class, `defect_region`, to answer whether an anomalous region is present and localize its approximate bounding box across mixed component categories. This does not identify whether a defect is specifically a scratch, crack, dent, or corrosion. Detailed defect-type classes are a later step requiring consistently labelled examples.
+Initial Vision QC baseline: binary semantic segmentation with two pixel classes, `background` and `defect_region`. The model predicts the shape and location of anomalous pixels, including multiple disconnected regions. It does not yet distinguish specific defect types such as scratches, cracks, dents, or corrosion.
 
 Suggested report status values:
 
@@ -206,7 +206,7 @@ A reasonable part-time portfolio plan is approximately 10–12 weeks; adjust to 
 | 1. HTML foundation | Semantic pages, navigation, forms, tables | Static HTML prototype |
 | 2. CSS design (completed) | Responsive industrial dashboard, component styles | Shared styled frontend |
 | 3. JavaScript | Client-side validation, report filters, camera capture, image preview, browser-to-API client | Interactive frontend prototype |
-| 4. Vision API foundation (in progress) | FastAPI image endpoint, YOLO training scaffold, model readiness contract | Local inference service scaffold |
+| 4. Vision API and semantic model (in progress) | FastAPI semantic-mask endpoint, VisA PNG-mask converter/audit, YOLO26-sem training and test evaluation | Local semantic inference service scaffold |
 | 5. Core backend | Spring Boot, MySQL, authentication, report CRUD | Persisted application |
 | 6. Model training and evaluation | Multi-category data preparation, training, held-out tests, threshold calibration | Validated model checkpoint |
 | 7. Integration and quality | Connect API, persistence, inspector review, security and release testing | Portfolio-ready MVP |
@@ -308,7 +308,7 @@ Phase 2 changed presentation only. The subsequent Phase 3 work adds browser-side
 - **Client-side file checks:** allow up to five images, at 5 MB per image, and provide visible feedback for unsupported types or oversized selections.
 - **Registration validation:** compare password and confirmation fields and provide a browser validity message when they differ.
 - **Demo form handling:** use native browser constraints, then show explicit feedback explaining that submission, sign-in, and account creation are not connected.
-- **Vision camera workflow:** request webcam permission, capture still frames, submit frames or uploaded images to the configured inference API, draw returned bounding boxes, and retain a short in-memory inspection history.
+- **Vision camera workflow:** request webcam permission, capture still frames, submit frames or uploaded images to the configured inference API, overlay returned pixel-level anomaly masks, outline connected regions, and retain a short in-memory inspection history.
 - **Live scan:** when the API reports a loaded model, periodically submit a camera frame every 2.5 seconds; scanning stops when the request fails or the user stops it.
 
 ### Phase 3 checklist
