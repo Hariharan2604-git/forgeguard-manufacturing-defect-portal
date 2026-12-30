@@ -3,7 +3,7 @@
 ## 1. Project summary
 
 **Project type:** Portfolio-level industrial web application  
-**Primary focus now:** HTML5 structure and semantic markup  
+**Primary focus now:** CSS design system and responsive frontend styling (Phase 2)  
 **Working product name:** ForgeGuard  
 **Core users:** Production operators, quality inspectors, and quality managers
 
@@ -158,7 +158,7 @@ Store image files in controlled file/object storage and keep their metadata and 
 
 ## 10. Proposed API contract
 
-These are design targets; they are not implemented in Phase 1.
+These are design targets; they are not implemented in the current static HTML/CSS frontend.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -216,14 +216,14 @@ A reasonable part-time portfolio plan is approximately 10–12 weeks; adjust to 
 | Phase | Main work | Deliverable |
 |---|---|---|
 | 1. HTML foundation | Semantic pages, navigation, forms, tables | Static HTML prototype |
-| 2. CSS design | Responsive industrial dashboard, component styles | Styled frontend |
+| 2. CSS design (completed) | Responsive industrial dashboard, component styles | Shared styled frontend |
 | 3. JavaScript | Validation, previews, report filters, API client | Interactive frontend prototype |
 | 4. Backend | Spring Boot, MySQL, authentication, report CRUD | Persisted application |
 | 5. AI service | Dataset preparation, model training, FastAPI inference | Tested AI endpoint |
 | 6. Integration | Connect upload, inference, review workflow | End-to-end MVP |
 | 7. Quality and release | Tests, security review, documentation, deployment | Portfolio-ready release |
 
-## 14. Phase 1 — HTML foundation (current)
+## 14. Phase 1 — HTML foundation (completed)
 
 ### Pages created
 
@@ -261,7 +261,37 @@ A reasonable part-time portfolio plan is approximately 10–12 weeks; adjust to 
 
 The forms do not save data, the sign-in page does not authenticate users, the report filters do not filter records, the dashboard metrics are static, and no image is analyzed by AI. These are planned for later phases and should not be presented as working features yet.
 
-## 15. Running the repository version
+## 15. Phase 2 — CSS design system (current)
+
+### Stylesheet created
+
+- `docs/styles.css` — shared design system loaded by all six HTML pages.
+- Each page has a small body-level page class so page-specific layouts can be styled without duplicating the stylesheet.
+
+### Design system included
+
+- Industrial visual identity using a dark graphite/navy header, teal actions, lime accents, neutral surfaces, and consistent spacing.
+- Shared typography, content widths, cards, buttons, links, focus states, and footer styling.
+- Responsive navigation, landing-page sections, dashboard KPI cards, defect category summaries, and report tables.
+- Consistent form controls, fieldsets, file-input styling, and mobile-friendly form layouts.
+- Responsive breakpoints for tablet and mobile layouts, including horizontal table scrolling on narrow screens.
+- Reduced-motion handling and visible keyboard-focus styles.
+
+### Phase 2 checklist
+
+- [x] Create a centralized CSS design system.
+- [x] Link the stylesheet to all six HTML pages.
+- [x] Style the landing page, dashboard, reports, report form, sign-in, and registration pages.
+- [x] Add responsive layouts for smaller screens.
+- [x] Add keyboard-focus and reduced-motion styling.
+- [ ] Perform manual browser review at desktop, tablet, and mobile widths.
+- [ ] Run an HTML/CSS validation pass.
+
+### Phase 2 boundary
+
+This phase changes presentation only. Forms remain non-persistent, report filters are still structural, sign-in and registration do not authenticate users, dashboard values remain illustrative, and AI inference is not connected.
+
+## 16. Running the repository version
 
 The repository is organized for GitHub Pages publishing. The six static HTML pages live in `docs/`, which is the configured publishing directory.
 
