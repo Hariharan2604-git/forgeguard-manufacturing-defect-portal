@@ -374,6 +374,24 @@ YOLO26 semantic segmentation assigns a class ID to every pixel and returns a den
 - `api/preview_semantic_predictions.py` — compares a small validation sample with ground-truth masks for visual diagnostics; sampled metrics are not the benchmark.
 - `api/evaluate_semantic_validation.py` — evaluates every validation image and reports global plus category-level defect precision, recall, IoU, Dice, background IoU, mIoU, pixel accuracy, and image AUROC/AP based on predicted anomaly-area fraction.
 - Semantic training exposes `--cls-pw` for pixel-frequency class weighting. The current weighted pilot used `0.25`; its validation defect IoU was approximately `0.0496`, which is not acceptable for camera deployment.
+
+#### Weighted YOLO26 validation result — 30 December 2026
+
+The full evaluator processed all 973 validation images (108 anomalous, 865 normal). This is a validation result, not a held-out test result:
+
+| Metric | Overall micro | Category macro |
+|---|---:|---:|
+| Defect precision | 0.6388 | 0.2375 |
+| Defect recall | 0.0428 | 0.0496 |
+| Defect IoU | 0.0418 | 0.0470 |
+| Defect Dice | 0.0802 | 0.0736 |
+| Background IoU | 0.9992 | 0.9990 |
+| mIoU | 0.5205 | 0.5230 |
+| Pixel accuracy | 0.9992 | 0.9990 |
+| Image AUROC (predicted defect-area fraction) | 0.5465 | 0.5527 |
+| Image average precision | 0.2065 | 0.2245 |
+
+The model predicted zero defect pixels for 924 of 973 images. It produced 52,723 true-positive pixels, 29,811 false-positive pixels, and 1,178,795 false-negative pixels. The weighted pilot is not suitable for deployment. High pixel accuracy is caused by the overwhelming background area and is not evidence of useful defect detection.
 - `api/evaluate_semantic.py` — evaluates a frozen checkpoint on the held-out test split separately from training/model selection.
 - `api/datasets/prepare_visa_yolo.py`, `api/train.py`, and `api/datasets/forgeguard.yaml` remain as the earlier detection-only comparison baseline.
 - `api/datasets/prepare_patchcore_folders.py` — creates category-specific PatchCore folders using symlinks/copy fallback, training only on normal images and retaining validation/test masks.
