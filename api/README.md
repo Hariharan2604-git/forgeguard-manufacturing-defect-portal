@@ -92,6 +92,12 @@ python api/evaluate_semantic_validation.py \
 
 Review `summary.json`, `per_category.csv`, and `per_image.csv`. The benchmark reports defect precision/recall/IoU/Dice, background IoU, mIoU, pixel accuracy, and image-level AUROC/AP using predicted defect-area fraction. The official test split is not accessed.
 
+### Candle-only comparison against YOLO
+
+On the same candle validation subset (90 normal, 9 anomalous images), YOLO reported image AUROC 0.53086, defect recall 0.03644, defect IoU 0.02598, and defect Dice 0.05064. PatchCore reported image AUROC 0.96914, image F1 0.71429, pixel AUROC 0.99910, pixel F1 0.43043, and pixel AUPRO 0.97673. PatchCore is the stronger preliminary candle candidate.
+
+This is not yet a fully harmonized threshold comparison: F1 thresholds differ, YOLO pixel AUROC/AUPRO and PatchCore defect IoU were not computed, and only 9 anomalous validation images were evaluated. Validate all VisA categories and inspect localization overlays before selecting a model. The official test split remains untouched.
+
 ### PatchCore normal-only baseline
 
 PatchCore is a separate one-class benchmark trained on normal images only, one VisA category at a time. Its validation results can be compared to YOLO on the same category-specific validation split.
