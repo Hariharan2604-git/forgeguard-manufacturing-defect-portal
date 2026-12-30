@@ -456,3 +456,6 @@ Shared heatmap display range: q01 = 0.16174694896; q99.5 = 0.49111872911. The se
 Visual review of the shared-scale focused contact sheet suggests that some strong normal-image activations occur near board boundaries or on surrounding grey background, while several anomalous images show weak, diffuse, or spatially displaced activations. This supports testing background/ROI sensitivity, but is not proof of the root cause.
 
 Next investigation: assess PCB foreground ROI versus background anomaly-score distributions on native images, quantify false-positive pixels inside and outside the PCB region, verify mask registration, and then compare a controlled ROI-only diagnostic against the full-frame baseline. Any ROI detector must be derived without using defect masks as input. Do not train or choose a deployment threshold using the official test split.
+
+
+The corrected diagnostic additionally writes `focus_case_anomaly_maps.jpg`: a larger 2×2 gallery of the two highest false-positive normal samples and the two anomalous samples with the most missed pixels. It uses the same shared heatmap scale and includes original, ground-truth, raw heatmap, and default prediction panels.
