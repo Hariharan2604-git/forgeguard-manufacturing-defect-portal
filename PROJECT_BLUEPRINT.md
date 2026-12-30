@@ -169,7 +169,7 @@ Example AI service contract (internal service-to-service call):
 
 ## 11. AI approach and responsible use
 
-ForgeGuard's first vision scaffold uses object detection so a configured model can return defect classes and bounding boxes. The selected component profile is sent as metadata, while the intended initial detector is trained on a mixed dataset containing all supported component categories. This does not make the current untrained model a universal inspector: category coverage and failure modes must be measured on held-out data. If only normal reference samples are available, a category-aware anomaly-detection model may be a better follow-on approach.
+ForgeGuard's recommended first vision model is binary semantic segmentation because VisA provides pixel-level anomaly masks and the mask audit showed that a single enclosing box often merges disconnected regions. The initial model assigns each pixel to background or defect_region. The selected component profile is sent as metadata; category coverage and failure modes must be measured on held-out data. A PatchCore-style anomaly-detection baseline remains a useful follow-on comparison.
 
 AI development steps:
 
@@ -332,80 +332,118 @@ Phase 2 changed presentation only. The subsequent Phase 3 work adds browser-side
 
 All interactions run in the user's browser against static HTML and fictional sample data. Report filters and dashboard search do not query a backend. Chart count/share controls only reformat the existing illustrative values; they do not calculate live factory analytics. The Vision QC page sends snapshots to the local FastAPI service only when the user starts inspection. Live scan is a periodic snapshot loop, not a frame-by-frame industrial line-speed system. Browser-side checks are not server-side security controls. Forms do not create reports or accounts, and no credentials are sent or stored. Server-side validation, authorization, upload inspection, persistence, and audit logging must be implemented in the backend before real factory information is used.
 
-## 17. Phase 4 — Multi-category Vision QC and FastAPI scaffold (in progress)
+## 17. Phase 4 — Multi-category semantic Vision QC and FastAPI (in progress)
 
 ### Vision Inspection frontend
 
-- `docs/vision-inspection.html` — dedicated dark industrial camera-inspection workspace with component profile selection, webcam activation, still capture, image upload, inference API configuration, detection list, model readiness panel, and session history.
-- `docs/styles.css` — Vision QC layout, sidebar, camera stage, responsive controls, detection panels, status states, and mobile layouts.
-- `docs/app.js` — camera access through `navigator.mediaDevices.getUserMedia`, still-frame capture, image upload, `/api/v1/health` checks, `/api/v1/inspect` requests, detection bounding-box overlay, session metrics, and optional periodic live scan.
+- `docs/vision-inspection.html` — camera-first multi-category inspection workspace with webcam activation, still capture, image upload, API status, pixel-mask output, connected anomaly regions, and session history.
+- `docs/styles.css` — dark industrial Vision QC layout, responsive camera stage, status panels, and region list.
+- `docs/app.js` — webcam access, still-frame capture, upload, health checks, inference requests, semantic-mask overlay rendering, region outlines, anomaly-area summaries, and periodic live scan.
 
-Camera access requires a secure browser context (HTTPS or localhost) and the user's permission. See [MDN getUserMedia documentation](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
+Camera access requires HTTPS or localhost and the user's permission. See [MDN getUserMedia documentation](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
 
-### Multi-category component profiles
+### Multi-category model strategy
 
-The UI provides metadata profiles for general, metal, machined, automotive, electronic/PCB, and plastic moulded components. The profile is passed to the API. The initial training plan is one mixed-category detector, not six separate models. The model must see representative examples from each profile during training and evaluation.
+The Vision QC UI passes one of six component profiles as metadata: general, metal, machined, automotive, electronic/PCB, or plastic moulded. The initial research baseline is one mixed-category binary semantic segmenter. This is not proof that the model generalizes to every component family; category-specific test results and target-factory images are required.
+
+The initial semantic classes are:
+
+| Pixel ID | Class | Meaning |
+|---:|---|---|
+| 0 | background | Normal surface / non-anomalous pixels |
+| 1 | defect_region | Pixels marked anomalous |
+
+YOLO26 semantic segmentation assigns a class ID to every pixel and returns a dense class map via `result.semantic_mask.data`. PNG masks use one grayscale pixel value per class ID. See the [Ultralytics semantic task guide](https://docs.ultralytics.com/tasks/semantic) and [semantic dataset guide](https://docs.ultralytics.com/datasets/semantic).
 
 ### FastAPI service
 
 - `api/app/main.py` — local FastAPI service with `GET /api/v1/health` and `POST /api/v1/inspect`.
-- `api/requirements.txt` — API, image-processing, YAML, and Ultralytics dependencies.
-- `api/.env.example` — model path, version, thresholds, size limits, and CORS origin settings.
-- `models/README.md` — documents where the validated checkpoint must be placed.
-- Image requests are checked for supported MIME type, valid image encoding, dimensions, and upload size before inference.
-- If `models/forgeguard-best.pt` is missing or cannot load, health reports `model_loaded: false` and inspection returns HTTP 503. The service does not fabricate predictions.
-- Images and inspection results are not persisted; the frontend stores session summaries in browser memory only.
+- The API loads `models/forgeguard-semantic-best.pt` by default and explicitly expects a semantic segmentation checkpoint.
+- Inspection returns a base64 single-channel PNG mask, anomaly pixel count, anomaly-area fraction, and connected-region bounds for UI display.
+- PASS/REJECT anomaly-area thresholds are intentionally unset by default. Until both thresholds are calibrated and configured, the service returns REVIEW.
+- Image requests are validated for MIME type, encoded image content, dimensions, and maximum upload size.
+- Images and inspection records are not persisted. The frontend stores recent summaries in browser memory only.
 
-### Model training scaffold
+### Semantic dataset and training tools
 
-- `api/train.py` — training runner using the Ultralytics YOLO26n starting checkpoint and a dataset YAML.
-- `api/datasets/forgeguard.yaml` — one initial detection label: `defect_region`.
-- `api/datasets/README.md` — VisA download, CC BY 4.0 attribution, split handling, one-class YOLO label format, and target-factory data guidance.
-- `api/datasets/prepare_visa_yolo.py` — converts VisA anomaly masks to an enclosing `defect_region` box and creates a validation split from the official training rows.
-- `api/datasets/preview_visa_masks.py` — compares source images, yellow pixel-mask overlays, and the red enclosing boxes before training.
-- `api/datasets/analyze_visa_masks.py` — calculates per-category mask-fill ratios, box/image area, disconnected-region frequency, and suspicious samples to assess whether one enclosing box is too coarse.
-- `api/datasets/preview_yolo_labels.py` — creates a contact sheet of converted YOLO image/label pairs; anomalous tile borders are visually distinct from the inner defect boxes.
-- The starter data workflow targets VisA, a CC BY 4.0 benchmark with 12 object subsets, image-level normal/anomaly labels, and pixel-level masks. `api/datasets/prepare_visa_yolo.py` converts the official 2-class-highshot split and masks into one-class YOLO boxes. The repository currently contains no downloaded dataset images or trained weights. VisA is a benchmark, not a substitute for images from the actual factory components and camera environment.
-- Train and validate the model on fixed train/validation/test splits. Tune the detection and reject thresholds from held-out measurements; the current `0.25` and `0.60` values are starting defaults, not validated thresholds.
+- `api/datasets/forgeguard-semantic.yaml` — two pixel classes, with `masks_dir: masks`.
+- `api/datasets/prepare_visa_semantic.py` — preserves the VisA official test split, derives validation only from official training rows, copies images without recompression, and writes matching single-channel PNG masks.
+- `api/datasets/audit_visa_semantic.py` — validates image/mask pairs, dimensions, pixel class IDs, and normal/anomaly mask consistency.
+- `api/datasets/preview_visa_semantic.py` — creates contact sheets showing exact pixel-mask overlays on source images.
+- `api/train_semantic.py` — YOLO26 semantic training runner, defaulting to `yolo26n-sem-ade20k.pt` and conservative Apple MPS settings.
+- `api/evaluate_semantic.py` — evaluates a frozen checkpoint on the held-out test split separately from training/model selection.
+- `api/datasets/prepare_visa_yolo.py`, `api/train.py`, and `api/datasets/forgeguard.yaml` remain as the earlier detection-only comparison baseline.
+- VisA is a CC BY 4.0 research benchmark with 12 object subsets and pixel-level masks. It does not cover every industrial component family in ForgeGuard's intended scope; target-factory images are still required.
 
-### Run the local Vision API
+### Prepare semantic data
 
-From the repository root:
+From the repository root, after downloading and extracting VisA and the official split CSV:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r api/requirements.txt
-uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8000 --reload
+python api/datasets/prepare_visa_semantic.py \
+  --visa-root api/datasets/VisA \
+  --split-csv api/datasets/VisA/split_csv/2cls_highshot.csv \
+  --output api/datasets/forgeguard-semantic-data
+
+python api/datasets/audit_visa_semantic.py \
+  --dataset api/datasets/forgeguard-semantic-data
+
+python api/datasets/preview_visa_semantic.py \
+  --dataset api/datasets/forgeguard-semantic-data \
+  --split train \
+  --output runs/forgeguard-semantic/semantic-mask-review.jpg
 ```
 
-Health endpoint: `http://127.0.0.1:8000/api/v1/health`  
-Interactive API docs: `http://127.0.0.1:8000/docs`
+### Train and evaluate
 
-For training, first create the image/label folders described in `api/datasets/README.md`, then run:
+Start with a short Apple M1 smoke test before a longer run:
 
 ```bash
-python api/train.py --data api/datasets/forgeguard.yaml --epochs 100 --imgsz 640 --batch 8
+python api/train_semantic.py \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --epochs 2 --imgsz 512 --batch 2 --device mps --workers 0 \
+  --name visa-semantic-smoke
 ```
 
-After evaluating the saved checkpoint, copy it to `models/forgeguard-best.pt` and restart the API. Open `docs/vision-inspection.html` over HTTPS or from a localhost web server, set the inference URL to `http://127.0.0.1:8000`, and check model readiness.
+After inspecting validation metrics and qualitative masks, run the longer baseline:
+
+```bash
+python api/train_semantic.py \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --epochs 50 --imgsz 512 --batch 2 --device mps --workers 0 \
+  --name visa-semantic-baseline
+```
+
+Use validation results for model selection. Evaluate the untouched test set only after the checkpoint is frozen:
+
+```bash
+python api/evaluate_semantic.py \
+  --model runs/forgeguard-semantic/visa-semantic-baseline/weights/best.pt \
+  --data api/datasets/forgeguard-semantic.yaml \
+  --imgsz 512 --batch 2 --device mps
+```
+
+After review, install the checkpoint as `models/forgeguard-semantic-best.pt` and restart FastAPI.
 
 ### Phase 4 checklist
 
 - [x] Build the multi-category Vision QC frontend.
-- [x] Add webcam permission, image capture, upload and periodic frame scanning controls.
-- [x] Add the FastAPI health and inference contracts.
-- [x] Add a YOLO26 training runner and dataset specification.
-- [x] Add CORS configuration and request image validation.
-- [x] Add CI syntax/import checks.
-- [ ] Collect and label a licensed multi-category manufacturing dataset.
-- [ ] Train and evaluate the first ForgeGuard model.
-- [ ] Install model weights and test live camera inference end to end.
-- [ ] Persist inspection records and images through the application backend.
+- [x] Add webcam permission, still capture, image upload, and guarded periodic scanning.
+- [x] Add FastAPI health and semantic-inference contracts.
+- [x] Add binary semantic PNG conversion from VisA pixel masks.
+- [x] Add semantic dataset audit and visual preview utilities.
+- [x] Add YOLO26 semantic training and held-out evaluation scripts.
+- [x] Render base64 semantic masks and connected regions in the browser.
+- [ ] Generate the semantic dataset on the user's Mac and run the new audit.
+- [ ] Complete the semantic training smoke test on Apple MPS.
+- [ ] Train, validate, and evaluate a frozen semantic checkpoint.
+- [ ] Calibrate anomaly-area decision thresholds on validation data.
+- [ ] Install the checkpoint and test real webcam inference end to end.
+- [ ] Add persistent inspection records through the application backend.
 
 ### Phase 4 boundary and safety
 
-The camera and API workflow is implemented, but real defect detection is not ready until model weights are trained and evaluated. A `PASS` means only that the configured model returned no defect detection for that image; it is not proof of a defect-free component. The model is advisory and a quality inspector must confirm disposition. Do not use the prototype as a production acceptance or safety-critical control.
+The semantic training and inference pipeline is implemented in source, but no trained ForgeGuard semantic checkpoint is committed. The previous detection experiment is not suitable as the semantic API checkpoint. Until a semantic model is trained, evaluated, and installed, the API remains model-unavailable. Even after model installation, verdicts remain REVIEW unless calibrated PASS/REJECT area thresholds are explicitly configured. Model outputs are advisory; a qualified inspector must confirm disposition. Do not use this portfolio prototype as a production acceptance or safety-critical control.
 
 ## 18. Running the repository version
 
