@@ -482,9 +482,20 @@ def main() -> None:
     roi_default_fn = sum(row["default_roi_fn"] for row in records)
     roi_default_f1 = f1_from_counts(roi_default_tp, roi_default_fp, roi_default_fn)
     roi_valid_count = sum(bool(row["roi_valid"]) for row in records) if args.pcb_roi else 0
-    roi_gt_total = sum(row["gt_pixels"] for row in records)
-    roi_gt_inside_total = sum(row["gt_inside_roi_pixels"] for row in records)
+    roi_anomaly_rows = [row for row in records if row["label"] == "anomaly"]
+    roi_valid_anomaly_rows = [row for row in roi_anomaly_rows if row["roi_valid"]]
+    roi_invalid_anomaly_count = len(roi_anomaly_rows) - len(roi_valid_anomaly_rows)
+    roi_gt_total = sum(row["gt_pixels"] for row in roi_valid_anomaly_rows)
+    roi_gt_inside_total = sum(row["gt_inside_roi_pixels"] for row in roi_valid_anomaly_rows)
     roi_gt_coverage_micro = (roi_gt_inside_total / float(roi_gt_total)) if roi_gt_total else None
+    roi_mean_valid_area = (
+        float(np.mean([row["roi_area_fraction"] for row in records if row["roi_valid"]]))
+        if roi_valid_count else None
+    )
+    roi_normal_fp_suppressed = sum(
+        row["fp_outside_roi_removed"] for row in records if row["label"] == "normal"
+    )
+    roi_all_fp_suppressed = sum(row["fp_outside_roi_removed"] for row in records)
 
     # Threshold continuous scores only after bilinear upsampling to native size.
     finite_values = np.concatenate([
@@ -558,14 +569,25 @@ def main() -> None:
         "default_fn": default_fn,
         "pcb_roi_enabled": bool(args.pcb_roi),
         "pcb_roi_detector": "Pillow HSV blue-pixel bounding box with morphological closing and configurable padding; derived only from original image pixels",
+        "pcb_roi_parameters": {
+            "padding_fraction": args.roi_padding,
+            "pillow_hsv_hue_min": args.roi_hue_min,
+            "pillow_hsv_hue_max": args.roi_hue_max,
+            "min_saturation": args.roi_min_saturation,
+            "min_value": args.roi_min_value,
+        } if args.pcb_roi else None,
         "pcb_roi_valid_detections": roi_valid_count if args.pcb_roi else None,
         "pcb_roi_total_images": len(records) if args.pcb_roi else None,
+        "pcb_roi_valid_anomaly_images": len(roi_valid_anomaly_rows) if args.pcb_roi else None,
+        "pcb_roi_invalid_anomaly_detections": roi_invalid_anomaly_count if args.pcb_roi else None,
         "pcb_roi_default_postprocessor_pixel_f1": roi_default_f1 if args.pcb_roi else None,
         "pcb_roi_default_tp": roi_default_tp if args.pcb_roi else None,
         "pcb_roi_default_fp": roi_default_fp if args.pcb_roi else None,
         "pcb_roi_default_fn": roi_default_fn if args.pcb_roi else None,
-        "pcb_roi_ground_truth_coverage_micro": roi_gt_coverage_micro if args.pcb_roi else None,
-        "pcb_roi_mean_area_fraction": float(np.mean([row["roi_area_fraction"] for row in records])) if args.pcb_roi else None,
+        "pcb_roi_ground_truth_coverage_micro_valid_anomaly_images": roi_gt_coverage_micro if args.pcb_roi else None,
+        "pcb_roi_mean_area_fraction_valid_detections": roi_mean_valid_area if args.pcb_roi else None,
+        "pcb_roi_normal_false_positive_pixels_suppressed": roi_normal_fp_suppressed if args.pcb_roi else None,
+        "pcb_roi_all_false_positive_pixels_suppressed": roi_all_fp_suppressed if args.pcb_roi else None,
         "threshold_sweep_validation_only": sweep,
         "threshold_sweep_interpolation": "bilinear resize of continuous anomaly scores to native image/mask resolution before thresholding",
         "threshold_sweep_quantiles": [float(value) for value in quantiles],
@@ -764,8 +786,11 @@ def main() -> None:
         print("PCB ROI valid detections:", roi_valid_count, "/", len(records))
         print("PCB ROI default pixel F1:", "{:.6f}".format(roi_default_f1))
         print("PCB ROI default TP / FP / FN:", roi_default_tp, "/", roi_default_fp, "/", roi_default_fn)
-        print("PCB ROI ground-truth coverage:", roi_gt_coverage_micro)
-        print("PCB ROI mean area fraction:", float(np.mean([row["roi_area_fraction"] for row in records])))
+        print("PCB ROI valid anomalous images:", len(roi_valid_anomaly_rows), "/", len(roi_anomaly_rows))
+        print("PCB ROI invalid anomalous detections:", roi_invalid_anomaly_count)
+        print("PCB ROI ground-truth coverage on valid anomalous images:", roi_gt_coverage_micro)
+        print("PCB ROI mean area fraction among valid detections:", roi_mean_valid_area)
+        print("PCB ROI normal false-positive pixels suppressed:", roi_normal_fp_suppressed)
     print("Shared heatmap score range (q01 to q995):", heatmap_range)
     print("Threshold sweep: bilinear native-resolution scores, 50 quantiles")
     print("\nVALIDATION-ONLY RAW MAP THRESHOLD SWEEP")
