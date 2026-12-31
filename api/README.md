@@ -564,3 +564,37 @@ Outputs:
 - `runs/forgeguard-patchcore/pcb2/foreground-expansion-audit/foreground_expansion_anomaly_contact_sheet.jpg`
 
 This does not run PatchCore, generate new GrabCut masks, train, change the camera path, or read the held-out test split. Expansion is an exploratory elliptical morphology operation. Do not select an expansion based on aggregate coverage alone: inspect the worst-case anomaly coverage and the normal-image foreground/ROI fractions. If near-complete annotation coverage requires retaining nearly the entire ROI, use the previously validated rectangular ROI as the safer baseline and keep GrabCut masks diagnostic-only.
+
+
+#### Evaluate foreground expansion against actual PatchCore predictions — 31 December 2026
+
+The 99-image morphology-only sweep showed that +56 px additional elliptical expansion reached 100% micro and minimum defect annotation coverage across the nine PCB2 validation anomalies, while retaining an average 84.02% of the normal-image ROI. This is a geometry result only; it does not establish that the model's anomaly predictions improve.
+
+The PatchCore validation diagnostic now accepts `--foreground-expansions`. It runs the saved checkpoint once on the validation split, creates the base image-only GrabCut masks, expands each mask by the requested additional native-resolution OpenCV elliptical radius, clips it to the image-only PCB ROI, and filters the unchanged Anomalib default binary predictions. This isolates the effect of the spatial mask while keeping the checkpoint and default prediction threshold fixed.
+
+Run from the repository root:
+
+```bash
+python api/diagnose_patchcore_validation.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --device mps \
+  --batch-size 2 \
+  --workers 0 \
+  --samples-per-class 9 \
+  --pcb-roi \
+  --roi-padding 0.08 \
+  --roi-top-padding 0.40 \
+  --pcb-foreground \
+  --foreground-dilation-px 7 \
+  --foreground-expansions 0 7 14 21 28 42 56 84 \
+  --output runs/forgeguard-patchcore/pcb2/diagnostics-foreground-expansion-prediction
+```
+
+The prediction audit is written to `runs/forgeguard-patchcore/pcb2/diagnostics-foreground-expansion-prediction/foreground_expansion_prediction_audit/`:
+- `summary.json`: TP/FP/FN, pixel F1, precision, recall, normal-image FP, normal FP suppression versus ROI-only predictions, annotation coverage, and normal foreground/ROI fraction for each expansion.
+- `per_image.csv`: the same measurements per validation image and expansion radius.
+
+The experiment also writes the ordinary PatchCore diagnostic reports and contact sheets under the output directory. It reads only train/good for the PatchCore memory bank and the 99 validation images (90 normal, 9 anomalous); it does not read the held-out test split or update model weights.
+
+Decision rule: compare every expansion with both the ROI-only prediction baseline and the saved 7-pixel foreground baseline. Do not select +56 px merely because annotation coverage reaches 100%. It is useful only if the fixed model predictions achieve an acceptable F1/recall trade-off while still suppressing meaningful normal-image false positives. The sweep is validation-only and must not be presented as unbiased test performance or connected to the live camera path.
