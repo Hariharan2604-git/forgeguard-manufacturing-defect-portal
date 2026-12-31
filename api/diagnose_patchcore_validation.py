@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from anomalib.data import Folder
 from anomalib.data.utils import TestSplitMode, ValSplitMode
 from anomalib.engine import Engine
@@ -152,6 +152,85 @@ def mask_overlay(original: Image.Image, mask: np.ndarray, color: tuple[int, int,
     return Image.fromarray(base, mode="RGB")
 
 
+
+def detect_blue_pcb_roi(
+    original: Image.Image,
+    padding_fraction: float = 0.08,
+    hue_min: int = 125,
+    hue_max: int = 195,
+    min_saturation: int = 55,
+    min_value: int = 35,
+) -> tuple[np.ndarray, tuple[int, int, int, int] | None, float, bool]:
+    """Estimate a rectangular blue-PCB ROI from input image pixels only.
+
+    Hue follows Pillow's HSV 0..255 convention. Implausible detections return
+    a full-frame mask and valid=False, avoiding accidental defect exclusion.
+    Ground-truth masks are never used to generate the ROI.
+    """
+    if not 0.0 <= padding_fraction <= 0.5:
+        raise ValueError("ROI padding fraction must be between 0 and 0.5.")
+    if not (0 <= hue_min <= hue_max <= 255):
+        raise ValueError("ROI hue bounds must satisfy 0 <= min <= max <= 255.")
+    if not (0 <= min_saturation <= 255 and 0 <= min_value <= 255):
+        raise ValueError("ROI saturation/value thresholds must be between 0 and 255.")
+
+    hsv = np.asarray(original.convert("HSV"), dtype=np.uint8)
+    hue, saturation, value = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    blue_pixels = (
+        (hue >= hue_min)
+        & (hue <= hue_max)
+        & (saturation >= min_saturation)
+        & (value >= min_value)
+    )
+    height, width = blue_pixels.shape
+    blue_fraction = float(blue_pixels.mean())
+
+    # Close small gaps caused by components, pins, and silkscreen interruptions.
+    binary = Image.fromarray((blue_pixels.astype(np.uint8) * 255), mode="L")
+    closed = binary.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9))
+    bbox = closed.getbbox()
+    if bbox is None:
+        return np.ones((height, width), dtype=bool), None, blue_fraction, False
+
+    left, top, right, bottom = bbox
+    box_width, box_height = right - left, bottom - top
+    if box_width <= 0 or box_height <= 0:
+        return np.ones((height, width), dtype=bool), None, blue_fraction, False
+
+    pad_x = max(3, int(round(box_width * padding_fraction)))
+    pad_y = max(3, int(round(box_height * padding_fraction)))
+    x0 = max(0, left - pad_x)
+    y0 = max(0, top - pad_y)
+    x1 = min(width, right + pad_x)
+    y1 = min(height, bottom + pad_y)
+
+    roi_width, roi_height = x1 - x0, y1 - y0
+    area_fraction = (roi_width * roi_height) / float(width * height)
+    aspect_ratio = roi_width / float(max(roi_height, 1))
+
+    # Conservative plausibility checks for this landscape PCB2 image family.
+    valid = (
+        area_fraction >= 0.05
+        and area_fraction <= 0.85
+        and 1.0 <= aspect_ratio <= 4.5
+        and blue_fraction >= 0.005
+    )
+    if not valid:
+        return np.ones((height, width), dtype=bool), None, blue_fraction, False
+
+    roi = np.zeros((height, width), dtype=bool)
+    roi[y0:y1, x0:x1] = True
+    return roi, (x0, y0, x1, y1), blue_fraction, True
+
+
+def draw_roi_outline(original: Image.Image, bbox: tuple[int, int, int, int] | None) -> Image.Image:
+    """Draw the image-derived ROI on a copy of the original image."""
+    output = original.convert("RGB").copy()
+    if bbox is not None:
+        draw = ImageDraw.Draw(output)
+        draw.rectangle(bbox, outline=(30, 220, 145), width=max(2, output.width // 180))
+    return output
+
 def binary_counts(predicted: np.ndarray, truth: np.ndarray) -> tuple[int, int, int, int]:
     pred = predicted.astype(bool)
     gt = truth.astype(bool)
@@ -178,6 +257,12 @@ def main() -> None:
     parser.add_argument("--samples-per-class", type=int, default=12)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", help="Defaults to runs/forgeguard-patchcore/<category>/diagnostics")
+    parser.add_argument("--pcb-roi", action="store_true", help="Compare full-frame predictions with an image-only blue-PCB ROI heuristic (diagnostic only).")
+    parser.add_argument("--roi-padding", type=float, default=0.08, help="Padding fraction around detected blue-board bounding box.")
+    parser.add_argument("--roi-hue-min", type=int, default=125, help="Pillow HSV hue lower bound for blue PCB pixels.")
+    parser.add_argument("--roi-hue-max", type=int, default=195, help="Pillow HSV hue upper bound for blue PCB pixels.")
+    parser.add_argument("--roi-min-saturation", type=int, default=55, help="Minimum Pillow HSV saturation for blue PCB pixels.")
+    parser.add_argument("--roi-min-value", type=int, default=35, help="Minimum Pillow HSV value for blue PCB pixels.")
     args = parser.parse_args()
 
     root = Path(args.dataset).expanduser().resolve()
@@ -315,6 +400,19 @@ def main() -> None:
             # Compare at native image/mask resolution. Continuous anomaly scores
             # must be bilinearly resized BEFORE thresholding.
             anomaly_map_native = resize_float_map(anomaly_map, original.size)
+            if args.pcb_roi:
+                roi_mask, roi_bbox, roi_blue_fraction, roi_valid = detect_blue_pcb_roi(
+                    original,
+                    padding_fraction=args.roi_padding,
+                    hue_min=args.roi_hue_min,
+                    hue_max=args.roi_hue_max,
+                    min_saturation=args.roi_min_saturation,
+                    min_value=args.roi_min_value,
+                )
+            else:
+                roi_mask = np.ones_like(truth, dtype=bool)
+                roi_bbox, roi_blue_fraction, roi_valid = None, 0.0, False
+
             if default_mask.shape != truth.shape:
                 default_mask = np.asarray(
                     Image.fromarray(default_mask.astype(np.uint8) * 255, mode="L").resize(
@@ -323,6 +421,11 @@ def main() -> None:
                 ) > 0
 
             tp, fp, fn, tn = binary_counts(default_mask, truth)
+            roi_default_mask = default_mask & roi_mask
+            roi_tp, roi_fp, roi_fn, roi_tn = binary_counts(roi_default_mask, truth)
+            gt_inside_roi = int(np.logical_and(truth, roi_mask).sum())
+            gt_outside_roi = int(np.logical_and(truth, ~roi_mask).sum())
+            fp_outside_roi = int(np.logical_and(default_mask, ~roi_mask & ~truth).sum())
             label = "anomaly" if split_label == "bad" else "normal"
             records.append({
                 "category": args.category,
@@ -343,6 +446,22 @@ def main() -> None:
                 "default_fn": fn,
                 "default_tn": tn,
                 "default_pixel_f1": f1_from_counts(tp, fp, fn),
+                "roi_enabled": bool(args.pcb_roi),
+                "roi_valid": bool(roi_valid),
+                "roi_bbox": "" if roi_bbox is None else ",".join(str(v) for v in roi_bbox),
+                "roi_area_fraction": float(roi_mask.mean()) if args.pcb_roi else 1.0,
+                "roi_blue_pixel_fraction": float(roi_blue_fraction),
+                "gt_inside_roi_pixels": gt_inside_roi,
+                "gt_outside_roi_pixels": gt_outside_roi,
+                "gt_roi_coverage": (gt_inside_roi / float(truth.sum())) if truth.any() else "",
+                "default_roi_tp": roi_tp,
+                "default_roi_fp": roi_fp,
+                "default_roi_fn": roi_fn,
+                "default_roi_tn": roi_tn,
+                "default_roi_pixel_f1": f1_from_counts(roi_tp, roi_fp, roi_fn),
+                "fp_outside_roi_removed": fp_outside_roi,
+                "roi_mask": roi_mask,
+                "roi_default_mask": roi_default_mask,
                 "anomaly_map": anomaly_map,
                 "anomaly_map_native": anomaly_map_native,
                 "truth": truth,
@@ -355,6 +474,15 @@ def main() -> None:
     default_fp = sum(row["default_fp"] for row in records)
     default_fn = sum(row["default_fn"] for row in records)
     default_f1 = f1_from_counts(default_tp, default_fp, default_fn)
+
+    roi_default_tp = sum(row["default_roi_tp"] for row in records)
+    roi_default_fp = sum(row["default_roi_fp"] for row in records)
+    roi_default_fn = sum(row["default_roi_fn"] for row in records)
+    roi_default_f1 = f1_from_counts(roi_default_tp, roi_default_fp, roi_default_fn)
+    roi_valid_count = sum(bool(row["roi_valid"]) for row in records) if args.pcb_roi else 0
+    roi_gt_total = sum(row["gt_pixels"] for row in records)
+    roi_gt_inside_total = sum(row["gt_inside_roi_pixels"] for row in records)
+    roi_gt_coverage_micro = (roi_gt_inside_total / float(roi_gt_total)) if roi_gt_total else None
 
     # Threshold continuous scores only after bilinear upsampling to native size.
     finite_values = np.concatenate([
@@ -371,6 +499,7 @@ def main() -> None:
     sweep: list[dict[str, float]] = []
     for threshold in thresholds:
         tp = fp = fn = 0
+        roi_tp = roi_fp = roi_fn = 0
         for row in records:
             pred = row["anomaly_map_native"] >= threshold
             truth = row["truth"]
@@ -378,12 +507,24 @@ def main() -> None:
             tp += one_tp
             fp += one_fp
             fn += one_fn
-        sweep.append({
+            roi_pred = pred & row["roi_mask"]
+            one_roi_tp, one_roi_fp, one_roi_fn, _ = binary_counts(roi_pred, truth)
+            roi_tp += one_roi_tp
+            roi_fp += one_roi_fp
+            roi_fn += one_roi_fn
+        sweep_row = {
             "threshold": threshold,
             "pixel_f1": f1_from_counts(tp, fp, fn),
             "precision": float(tp / (tp + fp)) if tp + fp else 0.0,
             "recall": float(tp / (tp + fn)) if tp + fn else 0.0,
-        })
+        }
+        if args.pcb_roi:
+            sweep_row.update({
+                "roi_pixel_f1": f1_from_counts(roi_tp, roi_fp, roi_fn),
+                "roi_precision": float(roi_tp / (roi_tp + roi_fp)) if roi_tp + roi_fp else 0.0,
+                "roi_recall": float(roi_tp / (roi_tp + roi_fn)) if roi_tp + roi_fn else 0.0,
+            })
+        sweep.append(sweep_row)
 
     output.mkdir(parents=True, exist_ok=True)
     with (output / "per_image.csv").open("w", encoding="utf-8", newline="") as stream:
@@ -393,7 +534,11 @@ def main() -> None:
             "default_pred_pixels", "default_tp", "default_fp", "default_fn",
             "default_tn", "default_pixel_f1", "anomaly_map_height",
             "anomaly_map_width", "native_height", "native_width",
-            "anomaly_map_min", "anomaly_map_max",
+            "anomaly_map_min", "anomaly_map_max", "roi_enabled", "roi_valid",
+            "roi_bbox", "roi_area_fraction", "roi_blue_pixel_fraction",
+            "gt_inside_roi_pixels", "gt_outside_roi_pixels", "gt_roi_coverage",
+            "default_roi_tp", "default_roi_fp", "default_roi_fn", "default_roi_tn",
+            "default_roi_pixel_f1", "fp_outside_roi_removed",
         ])
         writer.writeheader()
         for row in records:
@@ -409,12 +554,23 @@ def main() -> None:
         "default_tp": default_tp,
         "default_fp": default_fp,
         "default_fn": default_fn,
+        "pcb_roi_enabled": bool(args.pcb_roi),
+        "pcb_roi_detector": "Pillow HSV blue-pixel bounding box with morphological closing and configurable padding; derived only from original image pixels",
+        "pcb_roi_valid_detections": roi_valid_count if args.pcb_roi else None,
+        "pcb_roi_total_images": len(records) if args.pcb_roi else None,
+        "pcb_roi_default_postprocessor_pixel_f1": roi_default_f1 if args.pcb_roi else None,
+        "pcb_roi_default_tp": roi_default_tp if args.pcb_roi else None,
+        "pcb_roi_default_fp": roi_default_fp if args.pcb_roi else None,
+        "pcb_roi_default_fn": roi_default_fn if args.pcb_roi else None,
+        "pcb_roi_ground_truth_coverage_micro": roi_gt_coverage_micro if args.pcb_roi else None,
+        "pcb_roi_mean_area_fraction": float(np.mean([row["roi_area_fraction"] for row in records])) if args.pcb_roi else None,
         "threshold_sweep_validation_only": sweep,
         "threshold_sweep_interpolation": "bilinear resize of continuous anomaly scores to native image/mask resolution before thresholding",
         "threshold_sweep_quantiles": [float(value) for value in quantiles],
         "heatmap_shared_score_range": {"low_q01": heatmap_range[0], "high_q995": heatmap_range[1]},
         "heatmap_normalization": "shared 1st-to-99.5th percentile score scale over all validation maps",
         "best_threshold_on_validation_only": max(sweep, key=lambda item: item["pixel_f1"]) if sweep else None,
+        "best_roi_threshold_on_validation_only": max(sweep, key=lambda item: item.get("roi_pixel_f1", -1.0)) if args.pcb_roi and sweep else None,
         "warning": "Threshold sweep is computed on the same validation split and is exploratory only. Do not report its best F1 as unbiased test performance or deploy the selected threshold without a separate calibration/held-out evaluation.",
     }
     with (output / "threshold_diagnostics.json").open("w", encoding="utf-8") as stream:
@@ -540,7 +696,7 @@ def main() -> None:
         + [("ANOMALY · MOST MISSED PIXELS", row) for row in worst_anomaly[:2]]
     )
     focus_cols = 2
-    focus_tile_w, focus_tile_h = 1040, 340
+    focus_tile_w, focus_tile_h = (1300 if args.pcb_roi else 1040), 340
     focus_panel_w, focus_panel_h = 240, 240
     focus_sheet = Image.new(
         "RGB",
@@ -565,11 +721,14 @@ def main() -> None:
         gt_overlay = mask_overlay(row["original"], row["truth"], (245, 190, 35))
         pred_overlay = mask_overlay(row["original"], row["default_mask"], (235, 55, 65))
         panels = [
-            (row["original"], "ORIGINAL", x0 + 12),
+            (draw_roi_outline(row["original"], row["roi_bbox"]) if args.pcb_roi else row["original"], "ORIGINAL + ROI" if args.pcb_roi else "ORIGINAL", x0 + 12),
             (gt_overlay, "GROUND TRUTH", x0 + 266),
             (raw_heat, "RAW ANOMALY MAP", x0 + 520),
             (pred_overlay, "DEFAULT PRED MASK", x0 + 774),
         ]
+        if args.pcb_roi:
+            roi_overlay = mask_overlay(row["original"], row["roi_default_mask"], (30, 210, 140))
+            panels.append((roi_overlay, "ROI-FILTERED PRED", x0 + 1028))
         for image, caption, px in panels:
             fitted = fit_image(image, focus_panel_w, focus_panel_h)
             focus_sheet.paste(fitted, (px, y0 + 34))
@@ -599,6 +758,12 @@ def main() -> None:
     print("Normal images:", summary["normal_images"])
     print("Default post-processor micro pixel F1:", "{:.6f}".format(default_f1))
     print("Default TP / FP / FN:", default_tp, "/", default_fp, "/", default_fn)
+    if args.pcb_roi:
+        print("PCB ROI valid detections:", roi_valid_count, "/", len(records))
+        print("PCB ROI default pixel F1:", "{:.6f}".format(roi_default_f1))
+        print("PCB ROI default TP / FP / FN:", roi_default_tp, "/", roi_default_fp, "/", roi_default_fn)
+        print("PCB ROI ground-truth coverage:", roi_gt_coverage_micro)
+        print("PCB ROI mean area fraction:", float(np.mean([row["roi_area_fraction"] for row in records])))
     print("Shared heatmap score range (q01 to q995):", heatmap_range)
     print("Threshold sweep: bilinear native-resolution scores, 50 quantiles")
     print("\nVALIDATION-ONLY RAW MAP THRESHOLD SWEEP")
