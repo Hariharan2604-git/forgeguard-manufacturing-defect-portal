@@ -67,6 +67,9 @@ jobs:
       - name: Compile normal-only calibration modules
         run: python -m py_compile api/patchcore_normal_calibration.py api/diagnose_patchcore_validation.py
 
+      - name: Compile PatchCore training configuration
+        run: python -m py_compile api/train_patchcore.py
+
       - name: Run calibration case review tests
         run: python api/test_patchcore_calibration_review.py
 
