@@ -264,6 +264,8 @@ def main() -> None:
     parser.add_argument("--roi-min-saturation", type=int, default=55, help="Minimum Pillow HSV saturation for blue PCB pixels.")
     parser.add_argument("--roi-min-value", type=int, default=35, help="Minimum Pillow HSV value for blue PCB pixels.")
     args = parser.parse_args()
+    if args.pcb_roi and args.category.lower() != "pcb2":
+        parser.error("--pcb-roi is an experimental blue-board heuristic intended only for the pcb2 category.")
 
     root = Path(args.dataset).expanduser().resolve()
     category_root = root / args.category
