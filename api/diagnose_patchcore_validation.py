@@ -410,6 +410,29 @@ def main() -> None:
     parser.add_argument("--dataset", default="api/datasets/forgeguard-patchcore-data")
     parser.add_argument("--category", required=True, help="e.g. pcb2")
     parser.add_argument("--checkpoint", help="Defaults to runs/forgeguard-patchcore/<category>/patchcore.ckpt")
+    parser.add_argument(
+        "--layers",
+        nargs="+",
+        choices=("layer1", "layer2", "layer3", "layer4"),
+        default=None,
+        help=(
+            "PatchCore feature layers. When omitted, these are read from the "
+            "experiment_config.json beside the checkpoint; legacy checkpoints "
+            "fall back to layer2 + layer3."
+        ),
+    )
+    parser.add_argument(
+        "--coreset-ratio",
+        type=float,
+        default=None,
+        help="Override the checkpoint experiment config only for legacy checkpoints without metadata.",
+    )
+    parser.add_argument(
+        "--num-neighbors",
+        type=int,
+        default=None,
+        help="Override the checkpoint experiment config only for legacy checkpoints without metadata.",
+    )
     parser.add_argument("--device", choices=("mps", "cpu"), default="mps")
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--workers", type=int, default=0)
@@ -498,6 +521,76 @@ def main() -> None:
         Path("runs/forgeguard-patchcore") / args.category / "diagnostics"
     ).resolve()
 
+    # A checkpoint's feature extractor and coreset dimensions depend on the
+    # exact model configuration used during training. The training script
+    # writes this metadata beside its manual checkpoint. Infer it automatically
+    # so layer2-only/layer3-only checkpoints are never restored into layer2+3.
+    experiment_config_path = checkpoint.parent / "experiment_config.json"
+    experiment_config: dict[str, Any] = {}
+    if experiment_config_path.is_file():
+        try:
+            with experiment_config_path.open("r", encoding="utf-8") as stream:
+                loaded_config = json.load(stream)
+            if not isinstance(loaded_config, dict):
+                parser.error(
+                    "Checkpoint experiment_config.json must contain a JSON object: {}".format(
+                        experiment_config_path
+                    )
+                )
+            experiment_config = loaded_config
+        except json.JSONDecodeError as exc:
+            parser.error(
+                "Could not parse checkpoint experiment config {}: {}".format(
+                    experiment_config_path, exc
+                )
+            )
+
+    saved_backbone = experiment_config.get("backbone", "wide_resnet50_2")
+    if saved_backbone != "wide_resnet50_2":
+        parser.error(
+            "Checkpoint metadata specifies backbone {!r}, but this diagnostic "
+            "currently constructs 'wide_resnet50_2'.".format(saved_backbone)
+        )
+
+    saved_layers = experiment_config.get("layers", ["layer2", "layer3"])
+    selected_layers = list(args.layers) if args.layers is not None else list(saved_layers)
+    if args.layers is not None and experiment_config:
+        if selected_layers != list(saved_layers):
+            parser.error(
+                "--layers {} does not match the checkpoint's saved feature layers {}. "
+                "Use the matching checkpoint or retrain with the requested layers.".format(
+                    selected_layers, saved_layers
+                )
+            )
+    layer_order = ["layer1", "layer2", "layer3", "layer4"]
+    if (
+        not selected_layers
+        or len(set(selected_layers)) != len(selected_layers)
+        or selected_layers != sorted(selected_layers, key=layer_order.index)
+    ):
+        parser.error("Checkpoint feature layers must be unique and in ascending layer order.")
+
+    saved_coreset_ratio = float(experiment_config.get("coreset_sampling_ratio", 0.05))
+    saved_num_neighbors = int(experiment_config.get("num_neighbors", 9))
+    coreset_ratio = (
+        float(args.coreset_ratio) if args.coreset_ratio is not None else saved_coreset_ratio
+    )
+    num_neighbors = (
+        int(args.num_neighbors) if args.num_neighbors is not None else saved_num_neighbors
+    )
+    if experiment_config and args.coreset_ratio is not None and coreset_ratio != saved_coreset_ratio:
+        parser.error("--coreset-ratio does not match the checkpoint experiment_config.json.")
+    if experiment_config and args.num_neighbors is not None and num_neighbors != saved_num_neighbors:
+        parser.error("--num-neighbors does not match the checkpoint experiment_config.json.")
+    if not 0.001 <= coreset_ratio <= 1.0 or num_neighbors < 1:
+        parser.error("Checkpoint coreset ratio or neighbor count is invalid.")
+
+    print("Checkpoint experiment config:", experiment_config_path if experiment_config else "not found; using legacy defaults")
+    print("Resolved PatchCore backbone:", saved_backbone)
+    print("Resolved PatchCore feature layers:", selected_layers)
+    print("Resolved coreset ratio:", coreset_ratio)
+    print("Resolved nearest neighbors:", num_neighbors)
+
     required = [
         category_root / "train" / "good",
         category_root / "val" / "good",
@@ -530,11 +623,11 @@ def main() -> None:
     test_loader = datamodule.test_dataloader()
 
     model = Patchcore(
-        backbone="wide_resnet50_2",
-        layers=["layer2", "layer3"],
+        backbone=saved_backbone,
+        layers=selected_layers,
         pre_trained=True,
-        coreset_sampling_ratio=0.05,
-        num_neighbors=9,
+        coreset_sampling_ratio=coreset_ratio,
+        num_neighbors=num_neighbors,
         precision="float32",
         evaluator=build_patchcore_evaluator(),
     )
