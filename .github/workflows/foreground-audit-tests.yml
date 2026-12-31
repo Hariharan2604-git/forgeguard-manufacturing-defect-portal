@@ -8,6 +8,9 @@ on:
       - "api/audit_patchcore_foreground_expansion.py"
       - "api/test_patchcore_foreground_expansion.py"
       - "api/diagnose_patchcore_validation.py"
+      - "api/patchcore_checkpoint_config.py"
+      - "api/test_patchcore_checkpoint_config.py"
+      - "api/train_patchcore.py"
       - "api/analyze_patchcore_score_separation.py"
       - "api/test_patchcore_score_separation.py"
       - "api/patchcore_normal_calibration.py"
@@ -69,6 +72,12 @@ jobs:
 
       - name: Compile PatchCore training configuration
         run: python -m py_compile api/train_patchcore.py
+
+      - name: Run PatchCore checkpoint config tests
+        run: python api/test_patchcore_checkpoint_config.py
+
+      - name: Compile PatchCore checkpoint config resolver
+        run: python -m py_compile api/patchcore_checkpoint_config.py api/diagnose_patchcore_validation.py
 
       - name: Run calibration case review tests
         run: python api/test_patchcore_calibration_review.py
