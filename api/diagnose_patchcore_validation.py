@@ -443,6 +443,35 @@ def main() -> None:
             gt_outside_roi = int(np.logical_and(truth, ~roi_mask).sum())
             fp_outside_roi = int(np.logical_and(default_mask, ~roi_mask & ~truth).sum())
             label = "anomaly" if split_label == "bad" else "normal"
+
+            # Compare continuous PatchCore scores inside annotated defect pixels
+            # against non-defect pixels within the image-derived ROI. This helps
+            # distinguish weak feature separation from an unsuitable default mask
+            # threshold. Ground-truth masks are used for evaluation only.
+            finite_roi = roi_mask & np.isfinite(anomaly_map_native)
+            gt_score_values = anomaly_map_native[finite_roi & truth].astype(np.float64)
+            non_gt_score_values = anomaly_map_native[finite_roi & ~truth].astype(np.float64)
+
+            def score_percentile(values: np.ndarray, q: float) -> float | str:
+                return float(np.percentile(values, q)) if values.size else ""
+
+            gt_score_mean = float(np.mean(gt_score_values)) if gt_score_values.size else ""
+            gt_score_median = score_percentile(gt_score_values, 50)
+            gt_score_p90 = score_percentile(gt_score_values, 90)
+            gt_score_p95 = score_percentile(gt_score_values, 95)
+            gt_score_p99 = score_percentile(gt_score_values, 99)
+            gt_score_max = float(np.max(gt_score_values)) if gt_score_values.size else ""
+            non_gt_roi_score_p95 = score_percentile(non_gt_score_values, 95)
+            non_gt_roi_score_p99 = score_percentile(non_gt_score_values, 99)
+            gt_fraction_above_non_gt_p95 = (
+                float(np.mean(gt_score_values > non_gt_roi_score_p95))
+                if gt_score_values.size and non_gt_score_values.size else ""
+            )
+            gt_fraction_above_non_gt_p99 = (
+                float(np.mean(gt_score_values > non_gt_roi_score_p99))
+                if gt_score_values.size and non_gt_score_values.size else ""
+            )
+
             records.append({
                 "category": args.category,
                 "filename": image_path.name,
@@ -475,6 +504,16 @@ def main() -> None:
                 "default_roi_fn": roi_fn,
                 "default_roi_tn": roi_tn,
                 "default_roi_pixel_f1": f1_from_counts(roi_tp, roi_fp, roi_fn),
+                "gt_score_mean": gt_score_mean,
+                "gt_score_median": gt_score_median,
+                "gt_score_p90": gt_score_p90,
+                "gt_score_p95": gt_score_p95,
+                "gt_score_p99": gt_score_p99,
+                "gt_score_max": gt_score_max,
+                "non_gt_roi_score_p95": non_gt_roi_score_p95,
+                "non_gt_roi_score_p99": non_gt_roi_score_p99,
+                "gt_fraction_above_non_gt_p95": gt_fraction_above_non_gt_p95,
+                "gt_fraction_above_non_gt_p99": gt_fraction_above_non_gt_p99,
                 "fp_outside_roi_removed": fp_outside_roi,
                 "roi_mask": roi_mask,
                 "roi_default_mask": roi_default_mask,
@@ -510,6 +549,13 @@ def main() -> None:
         row["fp_outside_roi_removed"] for row in records if row["label"] == "normal"
     )
     roi_all_fp_suppressed = sum(row["fp_outside_roi_removed"] for row in records)
+    normal_rows = [row for row in records if row["label"] == "normal"]
+    anomaly_rows = [row for row in records if row["label"] == "anomaly"]
+    roi_normal_fp_total = sum(row["default_roi_fp"] for row in normal_rows)
+    roi_anomaly_fp_total = sum(row["default_roi_fp"] for row in anomaly_rows)
+    zero_tp_anomaly_filenames = [
+        row["filename"] for row in anomaly_rows if row["default_roi_tp"] == 0
+    ]
 
     # Threshold continuous scores only after bilinear upsampling to native size.
     finite_values = np.concatenate([
@@ -565,7 +611,11 @@ def main() -> None:
             "roi_bbox", "roi_area_fraction", "roi_blue_pixel_fraction",
             "gt_inside_roi_pixels", "gt_outside_roi_pixels", "gt_roi_coverage",
             "default_roi_tp", "default_roi_fp", "default_roi_fn", "default_roi_tn",
-            "default_roi_pixel_f1", "fp_outside_roi_removed",
+            "default_roi_pixel_f1",
+            "gt_score_mean", "gt_score_median", "gt_score_p90", "gt_score_p95",
+            "gt_score_p99", "gt_score_max", "non_gt_roi_score_p95",
+            "non_gt_roi_score_p99", "gt_fraction_above_non_gt_p95",
+            "gt_fraction_above_non_gt_p99", "fp_outside_roi_removed",
         ])
         writer.writeheader()
         for row in records:
@@ -573,6 +623,23 @@ def main() -> None:
             bbox = row["roi_bbox"]
             csv_row["roi_bbox"] = "" if bbox is None else ",".join(str(value) for value in bbox)
             writer.writerow(csv_row)
+
+    # Compact score-separation report: anomaly rows compare GT defect pixels
+    # with non-GT pixels in the ROI; normal rows report the ROI score tail.
+    score_fields = [
+        "filename", "label", "image_score", "gt_pixels",
+        "default_roi_tp", "default_roi_fn", "default_roi_pixel_f1",
+        "gt_score_mean", "gt_score_median", "gt_score_p90", "gt_score_p95",
+        "gt_score_p99", "gt_score_max", "non_gt_roi_score_p95",
+        "non_gt_roi_score_p99", "gt_fraction_above_non_gt_p95",
+        "gt_fraction_above_non_gt_p99"
+    ]
+    with (output / "score_separation_by_image.csv").open("w", encoding="utf-8", newline="") as stream:
+        import csv
+        writer = csv.DictWriter(stream, fieldnames=score_fields)
+        writer.writeheader()
+        for row in sorted(records, key=lambda item: (item["label"], item["filename"])):
+            writer.writerow({key: row[key] for key in score_fields})
 
     summary = {
         "category": args.category,
@@ -606,6 +673,15 @@ def main() -> None:
         "pcb_roi_mean_area_fraction_valid_detections": roi_mean_valid_area if args.pcb_roi else None,
         "pcb_roi_normal_false_positive_pixels_suppressed": roi_normal_fp_suppressed if args.pcb_roi else None,
         "pcb_roi_all_false_positive_pixels_suppressed": roi_all_fp_suppressed if args.pcb_roi else None,
+        "pcb_roi_normal_image_false_positive_pixels": roi_normal_fp_total if args.pcb_roi else None,
+        "pcb_roi_anomalous_image_false_positive_pixels": roi_anomaly_fp_total if args.pcb_roi else None,
+        "pcb_roi_zero_true_positive_anomaly_images": zero_tp_anomaly_filenames if args.pcb_roi else None,
+        "score_separation_fields": [
+            "gt_score_mean", "gt_score_median", "gt_score_p90", "gt_score_p95",
+            "gt_score_p99", "gt_score_max", "non_gt_roi_score_p95",
+            "non_gt_roi_score_p99", "gt_fraction_above_non_gt_p95",
+            "gt_fraction_above_non_gt_p99"
+        ],
         "threshold_sweep_validation_only": sweep,
         "threshold_sweep_interpolation": "bilinear resize of continuous anomaly scores to native image/mask resolution before thresholding",
         "threshold_sweep_quantiles": [float(value) for value in quantiles],
