@@ -221,7 +221,7 @@ def build_report(
         "image_score_separation": {
             "normal_image_score_distribution": describe(normal_image_scores),
             "anomaly_image_score_distribution": describe(anomaly_image_scores),
-            "image_level_auc_from_saved_image_scores": image_score_auc(
+            "max_pixel_anomaly_score_auc": image_score_auc(
                 normal_image_scores, anomaly_image_scores
             ),
         },
@@ -243,7 +243,7 @@ def build_report(
         "normal_images_highest_image_score_first": normal_by_image_score[:10],
         "normal_images_highest_roi_false_positive_count_first": normal_by_roi_fp[:10],
         "interpretation_notes": [
-            "Image-level AUC uses the saved per-image maximum anomaly score and is distinct from pixel AUROC.",
+            "Diagnostic AUC compares each image's maximum pixel anomaly-map score; it is not Anomalib's image-level pred_score AUROC.",
             "Per-image score percentiles are summarized across images; they are not pooled pixel-level percentiles.",
             "Within-anomaly separation compares annotated defect pixels against non-defect pixels in the same image-derived ROI.",
             "All figures are validation diagnostics. They are not independent test performance and must not be used as deployment guarantees.",
@@ -264,7 +264,7 @@ def markdown_report(report: dict[str, Any]) -> str:
         "",
         "Validation-only analysis of existing CSV diagnostics; no inference or training was run.",
         "",
-        "## Image-level score separation",
+        "## Maximum pixel-anomaly-score separation",
         "",
         "| Metric | Normal images | Anomaly images |",
         "|---|---:|---:|",
@@ -274,8 +274,8 @@ def markdown_report(report: dict[str, Any]) -> str:
         "| 95th percentile | {} | {} |".format(fmt(normal["p95"]), fmt(anomaly["p95"])),
         "| Maximum | {} | {} |".format(fmt(normal["max"]), fmt(anomaly["max"])),
         "",
-        "Image-level AUROC from saved maximum image scores: **{}**".format(
-            fmt(image["image_level_auc_from_saved_image_scores"])
+        "Diagnostic AUC from saved maximum pixel anomaly-map scores: **{}**".format(
+            fmt(image["max_pixel_anomaly_score_auc"])
         ),
         "",
         "## Defect-pixel score separation within anomalous ROIs",
@@ -379,7 +379,7 @@ def main() -> None:
     print("Images: {} (normal={}, anomaly={})".format(
         report["images"], report["normal_images"], report["anomaly_images"]
     ))
-    print("Image-level AUC:", fmt(report["image_score_separation"]["image_level_auc_from_saved_image_scores"]))
+    print("Maximum pixel anomaly-map score AUC:", fmt(report["image_score_separation"]["max_pixel_anomaly_score_auc"]))
     p95 = report["within_anomaly_image_defect_vs_non_defect_separation"]["gt_fraction_above_same_image_non_gt_roi_p95"]
     p99 = report["within_anomaly_image_defect_vs_non_defect_separation"]["gt_fraction_above_same_image_non_gt_roi_p99"]
     print("Median GT fraction above own non-GT ROI p95:", fmt(p95["p50"]))
