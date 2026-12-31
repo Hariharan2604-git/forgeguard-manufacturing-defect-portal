@@ -801,3 +801,27 @@ The validation-only 50-quantile sweep at the best ROI candidate (threshold 0.358
 Interpretation: rectangular ROI filtering improves pixel F1 and suppresses background false positives, but it does not improve defect sensitivity in the default-mask comparison (FN remains 17,511), and it excludes approximately 4.06% of ground-truth defect pixels at the current 8% padding. Do not deploy this ROI setting or connect it to the live camera yet.
 
 Next step: run a controlled ROI-padding sensitivity experiment (for example 12%, 16%, and 20%) with separate output directories; compare valid detections, mean ROI area, ground-truth coverage, FP, FN, precision, recall and F1. Also inspect anomalous rows in `per_image.csv` sorted by `gt_outside_roi_pixels`. Select no setting merely for F1 if it clips real defect annotations. Any changes must be rechecked on a separate untouched evaluation set after the design is frozen.
+
+
+#### PCB2 ROI boundary outlier — 31 December 2026
+
+The per-image ROI audit isolates the coverage loss to `pcb2_009078.jpg`. Its validation ground-truth mask contains 2,390 defect pixels. Under the blue-HSV rectangular ROI:
+- 8% padding: 1,446 defect pixels outside ROI; 944 retained; 39.48% coverage.
+- 12% padding: 1,208 outside; 1,182 retained; 49.46% coverage.
+- 16% padding: 960 outside; 1,430 retained; 59.83% coverage.
+- 20% padding: 722 outside; 1,668 retained; 69.79% coverage.
+
+The other eight anomalous PCB2 validation images show 100% defect-mask coverage at all four tested paddings. This is a localized ROI-boundary failure, not evidence that all boards need wider crops. The ROI is image-derived from HSV blue pixels; ground-truth masks are only used after detection for coverage measurement.
+
+A new lightweight, no-PatchCore utility `api/inspect_patchcore_roi_case.py` renders the original image with each ROI, overlays ground-truth defect pixels retained inside the ROI in green and excluded pixels in red, and reports raw blue bounds, padded ROI bounds, coverage and area. It does not use the ground-truth mask to construct the ROI.
+
+Run:
+```bash
+python api/inspect_patchcore_roi_case.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --filename pcb2_009078.jpg \
+  --paddings 0.08 0.12 0.16 0.20
+```
+
+The audit image defaults to `runs/forgeguard-patchcore/pcb2/roi-audit/pcb2_009078_roi_audit.jpg`. Inspect whether the excluded annotation lies beyond the raw blue-board boundary, is caused by a mask/image registration issue, or indicates that the blue-only rectangle is an inadequate representation of this board. Do not adopt a larger global padding or build crop-based PatchCore until this outlier is understood. All results are validation-only.
