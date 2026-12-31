@@ -662,3 +662,46 @@ python api/test_pcb_foreground.py
 ```
 
 Decision gate: this is not a deployed mask and has not yet been run on the user's local 99-image dataset. Accept the foreground approach only if all 99 masks have a measured status, the anomalous validation images retain the required ground-truth coverage, valid-mask coverage is high, false positives decline against the existing asymmetric-ROI baseline, and no meaningful increase in false negatives occurs. Review all fallback reasons and the contact sheet. Keep rectangular ROI as the safe fallback and retain the held-out test split untouched. Live-camera behavior is unchanged.
+
+
+#### Focused PCB2 foreground boundary / annotation audit — 31 December 2026
+
+A read-only diagnostic is available at `api/inspect_patchcore_foreground_case.py`. It compares the PCB2 validation annotation for `pcb2_009078.jpg` with the saved image-derived foreground masks from the 7/15/21/28-pixel dilation experiments.
+
+The audit reconstructs the same image-only blue-board ROI used by the PatchCore diagnostic (8% sides/bottom and 40% top padding). It separately reports:
+- image, ground-truth and saved foreground-mask dimensions, including any nearest-neighbor resize and aspect-ratio warning;
+- raw blue-board bbox and padded asymmetric ROI bbox;
+- annotation pixels inside/outside the raw blue bbox and asymmetric ROI;
+- annotation coverage, excluded pixels, mask IoU, foreground precision against the annotation;
+- ground-truth and foreground bounding boxes, bbox IoU/gap, centroids and centroid distance;
+- mean/max distance of excluded annotated pixels to the nearest retained foreground pixel (when OpenCV or SciPy distance transforms are available).
+
+The contact sheet includes the original with raw-blue/padded-ROI outlines, ground truth, each foreground mask, and GT-retained/GT-excluded overlays for the 7- and 28-pixel runs. Green pixels are annotation retained by foreground; red pixels are annotation excluded. Blue is the foreground mask, yellow is the ground truth, yellow outline is the raw blue bbox, and green outline is the padded ROI.
+
+Run from the repository root after the four foreground validation experiments:
+
+```bash
+python api/inspect_patchcore_foreground_case.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --filename pcb2_009078.jpg \
+  --foreground-run 7=runs/forgeguard-patchcore/pcb2/diagnostics-foreground \
+  --foreground-run 15=runs/forgeguard-patchcore/pcb2/diagnostics-foreground-d15 \
+  --foreground-run 21=runs/forgeguard-patchcore/pcb2/diagnostics-foreground-d21 \
+  --foreground-run 28=runs/forgeguard-patchcore/pcb2/diagnostics-foreground-d28
+```
+
+Outputs default to `runs/forgeguard-patchcore/pcb2/foreground-boundary-audit/pcb2_009078_boundary_audit.jpg`, with matching `.json` and `.csv` metrics. The tool reads only the validation `bad` image, its `ground_truth` annotation, and previously saved foreground masks. It does not load a checkpoint, generate masks, train, mutate source data, or read the held-out test split.
+
+Interpretation:
+1. GT outside the raw blue bbox but inside the asymmetric ROI indicates the annotation extends beyond the blue substrate while remaining inside the established padded ROI.
+2. GT inside the asymmetric ROI but outside a saved foreground mask indicates GrabCut/foreground refinement is excluding those pixels.
+3. GT outside the asymmetric ROI indicates a crop/ROI boundary issue.
+4. A dimension/aspect mismatch is an alignment warning; nearest-neighbor resizing allows a diagnostic comparison but does not prove exact registration.
+
+Unit tests are in `api/test_patchcore_foreground_audit.py` and can be run with:
+```bash
+python api/test_patchcore_foreground_audit.py
+```
+
+This is validation-only diagnostic tooling. Do not tune the foreground segmentation from GT masks, modify annotations automatically, change model weights, or enable the mask in the live camera path based on this single case. Review the audit image and metrics first.
