@@ -125,7 +125,14 @@ def per_image_index(report: dict[str, Any]) -> dict[tuple[str, float, str], dict
             grouped[(path, target, str(filename))].append(case)
 
     result = {}
+    expected_folds = int(report["folds"])
     for key, rows in grouped.items():
+        if len(rows) != expected_folds:
+            raise ValueError(
+                "Anomaly case {} is missing from one or more folds: {} of {}".format(
+                    key, len(rows), expected_folds
+                )
+            )
         recalls = [number(row.get("pixel_recall"), "pixel_recall") for row in rows]
         f1s = [number(row.get("pixel_f1"), "pixel_f1") for row in rows]
         coverage = [
@@ -200,7 +207,7 @@ def build_comparison(reports: dict[str, dict[str, Any]]) -> tuple[list[dict[str,
                 "zero_mean_recall_anomaly_images": sum(
                     metric["pixel_recall_mean"] == 0.0 for metric in by_image.values()
                 ),
-                "source_json": reports[name]["_source_path"],
+                "source_json": reports[name].get("_source_path", "<in-memory-test-report>"),
             }
             rows.append(row)
 
