@@ -17,6 +17,8 @@ on:
       - "api/test_patchcore_normal_calibration.py"
       - "api/report_patchcore_normal_calibration.py"
       - "api/test_patchcore_calibration_review.py"
+      - "api/compare_patchcore_ablations.py"
+      - "api/test_compare_patchcore_ablations.py"
       - ".github/workflows/foreground-audit-tests.yml"
   pull_request:
     paths:
@@ -32,6 +34,10 @@ on:
       - "api/test_patchcore_score_separation.py"
       - "api/patchcore_normal_calibration.py"
       - "api/test_patchcore_normal_calibration.py"
+      - "api/report_patchcore_normal_calibration.py"
+      - "api/test_patchcore_calibration_review.py"
+      - "api/compare_patchcore_ablations.py"
+      - "api/test_compare_patchcore_ablations.py"
       - ".github/workflows/foreground-audit-tests.yml"
 
 permissions:
@@ -87,3 +93,9 @@ jobs:
 
       - name: Compile calibration case review
         run: python -m py_compile api/report_patchcore_normal_calibration.py
+
+      - name: Run PatchCore ablation comparison tests
+        run: python api/test_compare_patchcore_ablations.py
+
+      - name: Compile PatchCore ablation comparison
+        run: python -m py_compile api/compare_patchcore_ablations.py
