@@ -23,10 +23,17 @@ def detect_blue_pcb_roi(
     hue_max: int,
     min_saturation: int,
     min_value: int,
+    top_padding_fraction: float | None = None,
 ) -> tuple[np.ndarray, tuple[int, int, int, int] | None, tuple[int, int, int, int] | None, float, bool]:
-    """Return image-only ROI mask, raw blue bbox, padded bbox, blue fraction and validity."""
+    """Return image-only ROI mask, raw blue bbox, padded bbox, blue fraction and validity.
+
+    When top_padding_fraction is supplied, it replaces only the top margin.
+    Horizontal and bottom margins continue to use padding_fraction.
+    """
     if not 0.0 <= padding_fraction <= 0.5:
         raise ValueError("padding must be between 0 and 0.5")
+    if top_padding_fraction is not None and not 0.0 <= top_padding_fraction <= 0.8:
+        raise ValueError("top padding must be between 0 and 0.8")
 
     hsv = np.asarray(image.convert("HSV"), dtype=np.uint8)
     hue = hsv[:, :, 0]
@@ -55,11 +62,16 @@ def detect_blue_pcb_roi(
         return np.ones((height, width), dtype=bool), raw_bbox, None, blue_fraction, False
 
     pad_x = max(3, int(round(box_width * padding_fraction)))
-    pad_y = max(3, int(round(box_height * padding_fraction)))
+    pad_y_bottom = max(3, int(round(box_height * padding_fraction)))
+    pad_y_top = (
+        max(3, int(round(box_height * top_padding_fraction)))
+        if top_padding_fraction is not None
+        else pad_y_bottom
+    )
     x0 = max(0, left - pad_x)
-    y0 = max(0, top - pad_y)
+    y0 = max(0, top - pad_y_top)
     x1 = min(width, right + pad_x)
-    y1 = min(height, bottom + pad_y)
+    y1 = min(height, bottom + pad_y_bottom)
 
     roi_width, roi_height = x1 - x0, y1 - y0
     area_fraction = (roi_width * roi_height) / float(width * height)
@@ -98,8 +110,14 @@ def render_audit(
     paddings: list[float],
     settings: dict[str, int],
     output_path: Path,
+    top_extensions: list[float] | None = None,
 ) -> list[dict[str, object]]:
     width, height = image.size
+    experiments = (
+        [(paddings[0], top_extension) for top_extension in top_extensions]
+        if top_extensions is not None
+        else [(padding, None) for padding in paddings]
+    )
     total_gt = int(truth.sum())
     header_font = load_font(22, bold=True)
     body_font = load_font(17)
@@ -110,12 +128,12 @@ def render_audit(
     image_h = int(round(height * image_w / width))
     tile_h = image_h + 145
     cols = 2
-    rows = (len(paddings) + cols - 1) // cols
+    rows = (len(experiments) + cols - 1) // cols
     canvas = Image.new("RGB", (cols * tile_w, rows * tile_h), "#071522")
     draw = ImageDraw.Draw(canvas)
 
     results: list[dict[str, object]] = []
-    for index, padding in enumerate(paddings):
+    for index, (padding, top_extension) in enumerate(experiments):
         roi, raw_bbox, padded_bbox, blue_fraction, valid = detect_blue_pcb_roi(
             image,
             padding_fraction=padding,
@@ -123,6 +141,7 @@ def render_audit(
             hue_max=settings["hue_max"],
             min_saturation=settings["min_saturation"],
             min_value=settings["min_value"],
+            top_padding_fraction=top_extension,
         )
 
         inside = int(np.logical_and(truth, roi).sum())
@@ -132,6 +151,7 @@ def render_audit(
 
         results.append({
             "padding": padding,
+            "top_extension": top_extension,
             "valid": valid,
             "raw_blue_bbox": raw_bbox,
             "roi_bbox": padded_bbox,
@@ -151,7 +171,12 @@ def render_audit(
         )
         draw.text(
             (x0 + 22, y0 + 14),
-            f"ROI PADDING {padding:.0%}  |  {'VALID' if valid else 'INVALID / FULL-FRAME FALLBACK'}",
+            (
+                f"ROI TOP EXTENSION {top_extension:.0%} (SIDES/BOTTOM {padding:.0%})  |  "
+                f"{'VALID' if valid else 'INVALID / FULL-FRAME FALLBACK'}"
+                if top_extension is not None
+                else f"ROI PADDING {padding:.0%}  |  {'VALID' if valid else 'INVALID / FULL-FRAME FALLBACK'}"
+            ),
             fill="#f0f6fb", font=header_font
         )
 
@@ -212,7 +237,9 @@ def render_audit(
         )
         draw.text(
             (x0 + 22, stats_y + 28),
-            f"Coverage: {coverage:.2%}   ROI area: {area_fraction:.2%}   Blue pixels: {blue_fraction:.2%}",
+            (
+                f"Coverage: {coverage:.2%}   ROI area: {area_fraction:.2%}   Blue pixels: {blue_fraction:.2%}"
+            ),
             fill="#b7c9d5", font=body_font
         )
         draw.text(
@@ -242,6 +269,13 @@ def main() -> None:
     parser.add_argument("--category", default="pcb2")
     parser.add_argument("--filename", default="pcb2_009078.jpg")
     parser.add_argument("--paddings", nargs="+", type=float, default=[0.08, 0.12, 0.16, 0.20])
+    parser.add_argument(
+        "--top-extensions",
+        nargs="+",
+        type=float,
+        help="Optional asymmetric top-margin sweep, relative to raw blue-bbox height. "
+             "Uses the first --paddings value for both sides and bottom.",
+    )
     parser.add_argument("--hue-min", type=int, default=125)
     parser.add_argument("--hue-max", type=int, default=195)
     parser.add_argument("--min-saturation", type=int, default=55)
@@ -254,6 +288,10 @@ def main() -> None:
 
     if not args.paddings or any(p < 0 or p > 0.5 for p in args.paddings):
         parser.error("paddings must contain values between 0 and 0.5")
+    if args.top_extensions is not None and (
+        not args.top_extensions or any(p < 0 or p > 0.8 for p in args.top_extensions)
+    ):
+        parser.error("top-extensions must contain values between 0 and 0.8")
 
     category_root = Path(args.dataset).expanduser().resolve() / args.category
     image_path = category_root / "val" / "bad" / args.filename
@@ -276,7 +314,10 @@ def main() -> None:
         "min_value": args.min_value,
     }
     output = Path(args.output).expanduser().resolve()
-    results = render_audit(image, truth, args.paddings, settings, output)
+    results = render_audit(
+        image, truth, args.paddings, settings, output,
+        top_extensions=args.top_extensions,
+    )
 
     print("PCB ROI boundary audit")
     print("Image:", image_path)
@@ -285,9 +326,11 @@ def main() -> None:
     print("GT defect pixels:", int(truth.sum()))
     for row in results:
         print(
-            "padding={:.0%} valid={} coverage={:.4%} inside={} outside={} "
+            "padding={:.0%} top_extension={} valid={} coverage={:.4%} inside={} outside={} "
             "roi_area={:.4%} raw_bbox={} roi_bbox={}".format(
-                row["padding"], row["valid"], row["gt_roi_coverage"],
+                row["padding"],
+                "uniform" if row["top_extension"] is None else "{:.0%}".format(row["top_extension"]),
+                row["valid"], row["gt_roi_coverage"],
                 row["gt_inside_roi_pixels"], row["gt_outside_roi_pixels"],
                 row["roi_area_fraction"], row["raw_blue_bbox"], row["roi_bbox"]
             )
