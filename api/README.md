@@ -652,3 +652,38 @@ Outputs are written under `normal_only_threshold_calibration/case_review/`:
 The same nine anomalous validation images are evaluated in every fold under different normal-only thresholds. Their repeated rows are not independent anomaly test samples. The report script reads saved JSON only; it performs no model inference, threshold selection, or held-out test access.
 
 The diagnostic console summary now prints both anomaly-only P/R/F1 and combined P/R/F1 to avoid treating the former as overall precision. Review per-case failures and combined metrics before proposing any model or threshold change.
+
+
+
+#### PCB2 PatchCore per-image failure review and feature-layer ablation — 31 December 2026
+
+The normal-only calibration case review contains 108 rows: nine anomalous PCB2 images × three prediction paths × four target normal-pixel FPRs. Across the evaluated configurations, the best combined validation pixel F1 is 0.0767 for GrabCut foreground at the 0.1% target FPR. At this operating point, held-out normal pixel FPR is 0.12%, normal-image alarm rate is 7.8%, anomaly-only precision/recall/F1 is 0.0411/0.7432/0.0778, and combined precision/recall/F1 is 0.0405/0.7432/0.0767. This is a validation candidate only, not a deployment threshold.
+
+Three failure patterns are visible:
+- `pcb2_009078.jpg`: the GrabCut mask retains only about 26.5% of ground-truth defect pixels. At target FPRs up to 0.5%, recall is zero for full-frame, rectangular ROI, and GrabCut paths. At 1%, rectangular ROI recall is about 36.8%, full-frame about 33.6%, and GrabCut about 26.3%. This case needs a separate foreground-mask coverage review, but the zero recall across all paths at lower FPRs indicates that mask geometry is not the only issue.
+- `pcb2_009080.jpg`: all paths retain 100% of annotated defect pixels, but recall is zero at target FPRs up to 0.5%; at 1%, recall remains only about 18.5–24.5%. This points to weak local anomaly-score separation rather than a foreground-mask coverage failure.
+- `pcb2_009077.jpg`: recall can be high while per-image F1 remains extremely low because of a very large number of false-positive pixels. This case must be reviewed using FP count and F1, not recall alone.
+
+The next controlled model experiment is a **WideResNet50_2 feature-layer ablation**. Keep the dataset split, seed, coreset ratio (0.05), neighbor count (9), image size/preprocessing, and normal-only calibration settings fixed. Compare the existing `layer2 + layer3` baseline with new `layer2`-only and `layer3`-only checkpoints. The working hypothesis is that layer2 may preserve finer local defect detail while layer3 may suppress some low-level texture response; neither is assumed to be better until measured.
+
+`api/train_patchcore.py` now accepts `--layers` and writes `experiment_config.json` beside each checkpoint. Example alternative runs from the repository root:
+
+```bash
+python api/train_patchcore.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 --device mps --batch-size 4 --workers 0 \
+  --coreset-ratio 0.05 --num-neighbors 9 --seed 42 \
+  --layers layer2 \
+  --output runs/forgeguard-patchcore-ablation/layer2-only
+
+python api/train_patchcore.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 --device mps --batch-size 4 --workers 0 \
+  --coreset-ratio 0.05 --num-neighbors 9 --seed 42 \
+  --layers layer3 \
+  --output runs/forgeguard-patchcore-ablation/layer3-only
+```
+
+The existing combined-layer checkpoint is the baseline; preserve it unchanged. After each training run, apply the same validation-only diagnostic and normal-only calibration to its checkpoint, writing to a distinct output directory. Compare combined P/R/F1, held-out normal pixel FPR, normal image alarm rate, per-anomaly minimum recall, and the three known difficult samples. Do not choose a layer set from anomaly-only F1 or recall alone.
+
+The layer ablation changes only which feature maps are used. It is not a retraining cure guarantee. If neither layer set improves combined metrics and difficult-case performance, the next investigation should inspect PatchCore patch-score maps and normal-memory nearest-neighbour matches for `pcb2_009077.jpg`, `pcb2_009078.jpg`, and `pcb2_009080.jpg`, before changing the backbone or training policy. All findings remain validation-only; do not access the official test split until the model, feature layers, and decision policy are frozen.
