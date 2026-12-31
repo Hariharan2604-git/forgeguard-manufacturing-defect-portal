@@ -845,3 +845,16 @@ python api/inspect_patchcore_roi_case.py \
 ```
 
 Compare defect coverage, excluded annotation pixels and ROI area. If top extension recovers the annotated feature with limited additional area, test the asymmetric rule across the full PCB2 validation set, including normal images, before considering any inference change. Do not tune an automatic ROI using test labels; retain the held-out test split for final evaluation. A broad fixed top margin is not presumed safe for all manufacturing components.
+
+
+#### PCB2 asymmetric top-padding single-image result — 31 December 2026
+
+The focused annotation-coverage audit of `pcb2_009078.jpg` found that asymmetric top extension can recover the complete ground-truth annotation without enlarging the left, right or bottom margins:
+- 40% top extension, 8% sides/bottom: 2,390/2,390 annotated defect pixels retained (100.00% coverage), ROI area 46.85%.
+- 45% top extension: 100.00% coverage, ROI area 48.42%.
+- 50% top extension: 100.00% coverage, ROI area 49.98%.
+- 55% top extension: 100.00% coverage, ROI area 51.62%.
+
+This is a result on one validation outlier only; it does not establish that the asymmetric rule is suitable for all PCB2 images. The primary validation diagnostic `api/diagnose_patchcore_validation.py` now accepts the diagnostic-only `--roi-top-padding` option. With `--roi-padding 0.08 --roi-top-padding 0.40`, it expands only the top side of the image-derived blue-PCB ROI while retaining 8% horizontal and bottom margins. Ground-truth masks are not used in ROI construction.
+
+Next run the entire PCB2 validation split with this setting and compare 99/99 ROI validity, anomalous-image ground-truth coverage, ROI area, normal-image FP suppression, aggregate FP/FN and pixel F1 against the existing uniform-padding baselines. If the rule reduces coverage on any other defect sample or causes unacceptable background FP, revise it rather than adopting it. This remains an experiment on validation data; do not connect it to the camera or select deployment parameters until an independent held-out evaluation has been completed.
