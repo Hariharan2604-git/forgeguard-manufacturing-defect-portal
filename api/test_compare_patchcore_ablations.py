@@ -114,7 +114,7 @@ class ComparePatchCoreAblationsTests(unittest.TestCase):
             for name in ("baseline", "layer2_only", "layer3_only")
         }
         reports["layer3_only"]["fold_results"][0]["anomaly_per_image"].pop()
-        with self.assertRaisesRegex(ValueError, "anomaly cases"):
+        with self.assertRaisesRegex(ValueError, "missing from one or more folds"):
             build_comparison(reports)
 
     def test_incompatible_target_grid_is_rejected(self) -> None:
