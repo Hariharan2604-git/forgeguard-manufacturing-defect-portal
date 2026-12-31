@@ -49,6 +49,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--coreset-ratio", type=float, default=0.05)
     parser.add_argument("--num-neighbors", type=int, default=9)
+    parser.add_argument(
+        "--layers",
+        nargs="+",
+        choices=("layer1", "layer2", "layer3", "layer4"),
+        default=("layer2", "layer3"),
+        help=(
+            "WideResNet feature layers used by PatchCore. Keep the backbone fixed "
+            "when comparing layer combinations."
+        ),
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", default="runs/forgeguard-patchcore")
     return parser.parse_args()
@@ -62,6 +72,13 @@ def main() -> None:
         raise ValueError("--coreset-ratio must be between 0.001 and 1.0.")
     if args.num_neighbors < 1:
         raise ValueError("--num-neighbors must be positive.")
+    if not args.layers:
+        raise ValueError("--layers must contain at least one WideResNet feature layer.")
+    if len(set(args.layers)) != len(args.layers):
+        raise ValueError("--layers cannot contain duplicates.")
+    layer_order = ["layer1", "layer2", "layer3", "layer4"]
+    if args.layers != sorted(args.layers, key=layer_order.index):
+        raise ValueError("--layers must be specified in ascending layer order.")
     if args.device == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("Apple MPS is not available in this Python environment. Rerun with --device cpu.")
 
@@ -92,12 +109,35 @@ def main() -> None:
     output_dir = Path(args.output).expanduser().resolve() / args.category
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    experiment_config = {
+        "category": args.category,
+        "backbone": "wide_resnet50_2",
+        "layers": list(args.layers),
+        "pre_trained": True,
+        "coreset_sampling_ratio": args.coreset_ratio,
+        "num_neighbors": args.num_neighbors,
+        "precision": "float32",
+        "seed": args.seed,
+        "device": args.device,
+        "batch_size": args.batch_size,
+        "workers": args.workers,
+        "training_images_normal_only": len(train_images),
+        "validation_normal_images": len(val_good),
+        "validation_anomaly_images": len(val_bad),
+        "held_out_test_split_used": False,
+    }
+    config_path = output_dir / "experiment_config.json"
+    with config_path.open("w", encoding="utf-8") as stream:
+        json.dump(experiment_config, stream, indent=2)
+
     print("ForgeGuard PatchCore benchmark")
     print("Category:", args.category)
     print("Training images (normal only):", len(train_images))
     print("Validation normal images:", len(val_good))
     print("Validation anomaly images:", len(val_bad))
     print("Device:", args.device)
+    print("Backbone: wide_resnet50_2")
+    print("Feature layers:", list(args.layers))
     print("Validation metrics: image AUROC/F1Max, pixel AUROC/F1, pixel AUPRO")
     print("Batch size:", args.batch_size)
     print("Coreset sampling ratio:", args.coreset_ratio)
@@ -123,7 +163,7 @@ def main() -> None:
 
     model = Patchcore(
         backbone="wide_resnet50_2",
-        layers=["layer2", "layer3"],
+        layers=list(args.layers),
         pre_trained=True,
         coreset_sampling_ratio=args.coreset_ratio,
         num_neighbors=args.num_neighbors,
@@ -163,6 +203,7 @@ def main() -> None:
     best_path = getattr(engine, "best_model_path", None)
     print("\nPatchCore category run finished.")
     print("Validation metrics:", metrics_path)
+    print("Experiment config:", config_path)
     print("Engine best checkpoint:", best_path or "not exposed by this run")
     print("Manual checkpoint:", checkpoint_path if checkpoint_saved else "not saved")
     print("Do not evaluate the official test split until model/threshold selection is frozen.")
