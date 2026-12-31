@@ -88,7 +88,7 @@ class NormalCalibrationTests(unittest.TestCase):
                 left["threshold_from_normal_only"],
                 right["threshold_from_normal_only"],
             )
-        self.assertIn("normal validation images only", first["method"])
+        self.assertIn("calibration normal images only", first["method"])
 
     def test_normal_calibration_reports_disjoint_normal_fpr(self) -> None:
         report = run_normal_only_calibration(
