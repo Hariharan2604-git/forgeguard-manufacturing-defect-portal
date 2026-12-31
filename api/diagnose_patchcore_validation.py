@@ -1374,7 +1374,7 @@ def main() -> None:
         print("PCB foreground normal FP suppressed vs ROI:", foreground_normal_fp_suppressed)
         print("PCB foreground masks:", output / "foreground_masks")
     if foreground_expansion_summary:
-        print("\\nFOREGROUND EXPANSION × PATCHCORE DEFAULT-PREDICTION AUDIT (VALIDATION ONLY)")
+        print("\nFOREGROUND EXPANSION × PATCHCORE DEFAULT-PREDICTION AUDIT (VALIDATION ONLY)")
         for row in foreground_expansion_summary:
             print(
                 "extra={extra}px effective~{effective}px F1={f1:.6f} "
