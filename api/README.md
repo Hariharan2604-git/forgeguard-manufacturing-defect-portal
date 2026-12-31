@@ -687,3 +687,32 @@ python api/train_patchcore.py \
 The existing combined-layer checkpoint is the baseline; preserve it unchanged. After each training run, apply the same validation-only diagnostic and normal-only calibration to its checkpoint, writing to a distinct output directory. Compare combined P/R/F1, held-out normal pixel FPR, normal image alarm rate, per-anomaly minimum recall, and the three known difficult samples. Do not choose a layer set from anomaly-only F1 or recall alone.
 
 The layer ablation changes only which feature maps are used. It is not a retraining cure guarantee. If neither layer set improves combined metrics and difficult-case performance, the next investigation should inspect PatchCore patch-score maps and normal-memory nearest-neighbour matches for `pcb2_009077.jpg`, `pcb2_009078.jpg`, and `pcb2_009080.jpg`, before changing the backbone or training policy. All findings remain validation-only; do not access the official test split until the model, feature layers, and decision policy are frozen.
+
+
+
+#### PatchCore ablation checkpoint compatibility
+
+Every new `train_patchcore.py` run writes `experiment_config.json` beside `patchcore.ckpt`. The file records the backbone, selected feature layers, coreset ratio, neighbor count, precision, seed, and split counts.
+
+`diagnose_patchcore_validation.py` reads this file automatically and builds the matching PatchCore model before checkpoint restoration. This is required for layer ablations: a `layer2`-only or `layer3`-only checkpoint must never be loaded into the historic `layer2 + layer3` feature extractor. It also prevents memory-bank configuration drift. For older checkpoints without metadata, diagnostics use the historic defaults (`wide_resnet50_2`, `layer2 + layer3`, coreset ratio 0.05, 9 neighbors).
+
+For new checkpoints, pass the checkpoint path; the diagnostic infers the remaining model settings:
+
+```bash
+python api/diagnose_patchcore_validation.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --checkpoint runs/forgeguard-patchcore-ablation/layer2-only/pcb2/patchcore.ckpt \
+  --device mps --batch-size 2 --workers 0 \
+  --samples-per-class 9 \
+  --pcb-roi --roi-padding 0.08 --roi-top-padding 0.40 \
+  --pcb-foreground --foreground-dilation-px 7 \
+  --normal-calibration-target-fprs 0.001 0.0025 0.005 0.01 \
+  --normal-calibration-folds 5 \
+  --normal-calibration-samples-per-image 100000 \
+  --output runs/forgeguard-patchcore-ablation/diagnostics-layer2-only
+```
+
+Repeat with the `layer3-only/pcb2/patchcore.ckpt` checkpoint and a distinct output directory. Do not pass a different `--layers`, `--coreset-ratio`, or `--num-neighbors` from the checkpoint metadata; the diagnostic rejects mismatches before inference.
+
+If a checkpoint predates adjacent experiment metadata, the optional `--layers`, `--coreset-ratio`, and `--num-neighbors` flags can specify its known training configuration. Do not guess these values: a guessed architecture can cause missing/unexpected state-dict keys or incompatible nearest-neighbor matrix dimensions.
