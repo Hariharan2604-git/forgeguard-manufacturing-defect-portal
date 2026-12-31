@@ -5,6 +5,8 @@ on:
     paths:
       - "api/inspect_patchcore_foreground_case.py"
       - "api/test_patchcore_foreground_audit.py"
+      - "api/audit_patchcore_foreground_expansion.py"
+      - "api/test_patchcore_foreground_expansion.py"
       - ".github/workflows/foreground-audit-tests.yml"
   pull_request:
     paths:
@@ -32,3 +34,6 @@ jobs:
 
       - name: Run foreground boundary audit tests
         run: python api/test_patchcore_foreground_audit.py
+
+      - name: Run foreground expansion audit tests
+        run: python api/test_patchcore_foreground_expansion.py
