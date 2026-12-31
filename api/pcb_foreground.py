@@ -76,22 +76,28 @@ def detect_pcb_foreground(
         stats["fallback_reason"] = "empty_or_full_frame_roi"
         return fallback, stats
 
+    rgb = np.asarray(original.convert("RGB"), dtype=np.uint8)
+    pil_hsv = np.asarray(original.convert("HSV"), dtype=np.uint8)
+    blue_full = (
+        (pil_hsv[:, :, 0] >= hue_min)
+        & (pil_hsv[:, :, 0] <= hue_max)
+        & (pil_hsv[:, :, 1] >= min_saturation)
+        & (pil_hsv[:, :, 2] >= min_value)
+    )
+    full_seed_count = int(np.logical_and(blue_full, roi).sum())
+    if full_seed_count < 32:
+        stats["blue_seed_pixels"] = full_seed_count
+        stats["fallback_reason"] = "insufficient_blue_foreground_seeds"
+        return fallback, stats
+
     try:
         import cv2
     except ImportError:
+        stats["blue_seed_pixels"] = full_seed_count
         stats["fallback_reason"] = "opencv_not_installed"
         return fallback, stats
 
     try:
-        rgb = np.asarray(original.convert("RGB"), dtype=np.uint8)
-        pil_hsv = np.asarray(original.convert("HSV"), dtype=np.uint8)
-        blue_full = (
-            (pil_hsv[:, :, 0] >= hue_min)
-            & (pil_hsv[:, :, 0] <= hue_max)
-            & (pil_hsv[:, :, 1] >= min_saturation)
-            & (pil_hsv[:, :, 2] >= min_value)
-        )
-
         height, width = roi.shape
         scale = min(1.0, max_dimension / float(max(height, width)))
         small_width = max(1, int(round(width * scale)))
