@@ -313,3 +313,21 @@ The heuristic is intentionally restricted to the PCB2 category. It estimates a p
 
 
 ROI reporting safeguard: the aggregate ground-truth defect coverage is calculated only over anomalous images whose ROI detections passed the detector's plausibility checks. Invalid anomalous-image ROI detections are counted separately and safely fall back to full-frame inference. Mean ROI area is reported only across valid detections. This prevents a failed ROI detector from inflating apparent defect coverage.
+
+
+#### PCB2 ROI experiment result — 31 December 2026
+
+The opt-in image-only blue-PCB ROI diagnostic completed on all 99 validation images: 99/99 ROI detections passed the plausibility checks and there were 0 invalid anomalous-image detections. The mean rectangular ROI covered 39.1004% of each image. Aggregate ground-truth defect-mask coverage on anomalous validation images was 95.9423%, meaning approximately 4.06% of annotated defect pixels fell outside the detected ROI and would be excluded by filtering.
+
+Default post-processor comparison:
+- Full frame: pixel F1 0.0485948; FP 686,017; FN 17,511.
+- ROI-filtered: pixel F1 0.0684731; FP 471,345; FN 17,511.
+- False-positive reduction: 214,672 pixels (31.29%).
+- Normal-image false-positive pixels suppressed: 86,637.
+- Derived default ROI precision is approximately 3.67%, with recall approximately 50.64%, assuming the unchanged TP count of 17,967.
+
+The validation-only 50-quantile sweep at the best ROI candidate (threshold 0.3588595359) reported ROI pixel F1 0.0595742, precision 0.0309730, recall 0.7779751. The corresponding full-frame sweep result was F1 0.0352131, precision 0.0180142, recall 0.7779751. This is a relative improvement in the validation sweep, but precision and F1 remain far below acceptable deployment performance. These thresholds were selected on the same validation split and are exploratory only.
+
+Interpretation: rectangular ROI filtering improves pixel F1 and suppresses background false positives, but it does not improve defect sensitivity in the default-mask comparison (FN remains 17,511), and it excludes approximately 4.06% of ground-truth defect pixels at the current 8% padding. Do not deploy this ROI setting or connect it to the live camera yet.
+
+Next step: run a controlled ROI-padding sensitivity experiment (for example 12%, 16%, and 20%) with separate output directories; compare valid detections, mean ROI area, ground-truth coverage, FP, FN, precision, recall and F1. Also inspect anomalous rows in `per_image.csv` sorted by `gt_outside_roi_pixels`. Select no setting merely for F1 if it clips real defect annotations. Any changes must be rechecked on a separate untouched evaluation set after the design is frozen.
