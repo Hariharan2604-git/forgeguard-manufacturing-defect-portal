@@ -23,6 +23,7 @@ from anomalib.engine import Engine
 from anomalib.models import Patchcore
 
 from patchcore_metrics import build_patchcore_evaluator
+from pcb_foreground import detect_pcb_foreground
 
 
 def to_numpy(value: Any) -> np.ndarray | None:
@@ -274,9 +275,19 @@ def main() -> None:
     parser.add_argument("--roi-hue-max", type=int, default=195, help="Pillow HSV hue upper bound for blue PCB pixels.")
     parser.add_argument("--roi-min-saturation", type=int, default=55, help="Minimum Pillow HSV saturation for blue PCB pixels.")
     parser.add_argument("--roi-min-value", type=int, default=35, help="Minimum Pillow HSV value for blue PCB pixels.")
+    parser.add_argument("--pcb-foreground", action="store_true", help="Apply diagnostic-only image-based GrabCut foreground masking inside the PCB ROI.")
+    parser.add_argument("--foreground-max-dimension", type=int, default=640, help="Longest image dimension used for GrabCut; mask is resized back to native resolution.")
+    parser.add_argument("--foreground-dilation-px", type=int, default=7, help="Safety dilation radius in native-resolution pixels.")
+    parser.add_argument("--grabcut-iterations", type=int, default=5, help="Number of GrabCut refinement iterations.")
     args = parser.parse_args()
     if args.roi_top_padding is not None and not 0.0 <= args.roi_top_padding <= 0.8:
         parser.error("--roi-top-padding must be between 0 and 0.8.")
+    if args.foreground_max_dimension < 128 or args.foreground_dilation_px < 0 or args.grabcut_iterations < 1:
+        parser.error("foreground max dimension must be >=128, dilation non-negative, and GrabCut iterations positive.")
+    if args.pcb_foreground and not args.pcb_roi:
+        parser.error("--pcb-foreground requires --pcb-roi.")
+    if args.pcb_foreground and args.category.lower() != "pcb2":
+        parser.error("--pcb-foreground is currently an experimental PCB2-only diagnostic.")
     if args.pcb_roi and args.category.lower() != "pcb2":
         parser.error("--pcb-roi is an experimental blue-board heuristic intended only for the pcb2 category.")
 
@@ -429,6 +440,31 @@ def main() -> None:
                 roi_mask = np.ones_like(truth, dtype=bool)
                 roi_bbox, roi_blue_fraction, roi_valid = None, 0.0, False
 
+            if args.pcb_foreground:
+                foreground_mask, foreground_stats = detect_pcb_foreground(
+                    original,
+                    roi_mask,
+                    hue_min=args.roi_hue_min,
+                    hue_max=args.roi_hue_max,
+                    min_saturation=args.roi_min_saturation,
+                    min_value=args.roi_min_value,
+                    max_dimension=args.foreground_max_dimension,
+                    grabcut_iterations=args.grabcut_iterations,
+                    dilation_px=args.foreground_dilation_px,
+                )
+            else:
+                foreground_mask = roi_mask.copy()
+                foreground_stats = {
+                    "valid": False,
+                    "fallback": True,
+                    "fallback_reason": "foreground_diagnostic_disabled",
+                    "foreground_area_fraction": float(foreground_mask.mean()),
+                    "foreground_fraction_of_roi": 1.0,
+                    "blue_seed_pixels": 0,
+                    "blue_seed_retention": 0.0,
+                    "method": "disabled",
+                }
+
             if default_mask.shape != truth.shape:
                 default_mask = np.asarray(
                     Image.fromarray(default_mask.astype(np.uint8) * 255, mode="L").resize(
@@ -439,6 +475,15 @@ def main() -> None:
             tp, fp, fn, tn = binary_counts(default_mask, truth)
             roi_default_mask = default_mask & roi_mask
             roi_tp, roi_fp, roi_fn, roi_tn = binary_counts(roi_default_mask, truth)
+            foreground_default_mask = default_mask & foreground_mask
+            foreground_tp, foreground_fp, foreground_fn, foreground_tn = binary_counts(
+                foreground_default_mask, truth
+            )
+            foreground_gt_inside = int(np.logical_and(truth, foreground_mask).sum())
+            foreground_gt_outside = int(np.logical_and(truth, ~foreground_mask).sum())
+            foreground_fp_suppressed = int(
+                np.logical_and(roi_default_mask, ~foreground_mask & ~truth).sum()
+            )
             gt_inside_roi = int(np.logical_and(truth, roi_mask).sum())
             gt_outside_roi = int(np.logical_and(truth, ~roi_mask).sum())
             fp_outside_roi = int(np.logical_and(default_mask, ~roi_mask & ~truth).sum())
@@ -504,6 +549,27 @@ def main() -> None:
                 "default_roi_fn": roi_fn,
                 "default_roi_tn": roi_tn,
                 "default_roi_pixel_f1": f1_from_counts(roi_tp, roi_fp, roi_fn),
+                "foreground_enabled": bool(args.pcb_foreground),
+                "foreground_valid": bool(foreground_stats["valid"]) if args.pcb_foreground else False,
+                "foreground_fallback": bool(foreground_stats["fallback"]) if args.pcb_foreground else False,
+                "foreground_fallback_reason": foreground_stats["fallback_reason"],
+                "foreground_area_fraction": float(foreground_mask.mean()),
+                "foreground_fraction_of_roi": float(foreground_stats["foreground_fraction_of_roi"]),
+                "foreground_blue_seed_pixels": int(foreground_stats["blue_seed_pixels"]),
+                "foreground_blue_seed_retention": float(foreground_stats["blue_seed_retention"]),
+                "gt_inside_foreground_pixels": foreground_gt_inside,
+                "gt_outside_foreground_pixels": foreground_gt_outside,
+                "gt_foreground_coverage": (
+                    foreground_gt_inside / float(truth.sum()) if truth.any() else ""
+                ),
+                "default_foreground_tp": foreground_tp,
+                "default_foreground_fp": foreground_fp,
+                "default_foreground_fn": foreground_fn,
+                "default_foreground_tn": foreground_tn,
+                "default_foreground_pixel_f1": f1_from_counts(
+                    foreground_tp, foreground_fp, foreground_fn
+                ),
+                "foreground_fp_suppressed_vs_roi": foreground_fp_suppressed,
                 "gt_score_mean": gt_score_mean,
                 "gt_score_median": gt_score_median,
                 "gt_score_p90": gt_score_p90,
@@ -517,6 +583,9 @@ def main() -> None:
                 "fp_outside_roi_removed": fp_outside_roi,
                 "roi_mask": roi_mask,
                 "roi_default_mask": roi_default_mask,
+                "foreground_mask": foreground_mask,
+                "foreground_default_mask": foreground_default_mask,
+                "foreground_stats": foreground_stats,
                 "anomaly_map": anomaly_map,
                 "anomaly_map_native": anomaly_map_native,
                 "truth": truth,
@@ -553,6 +622,32 @@ def main() -> None:
     anomaly_rows = [row for row in records if row["label"] == "anomaly"]
     roi_normal_fp_total = sum(row["default_roi_fp"] for row in normal_rows)
     roi_anomaly_fp_total = sum(row["default_roi_fp"] for row in anomaly_rows)
+    foreground_tp = sum(row["default_foreground_tp"] for row in records)
+    foreground_fp = sum(row["default_foreground_fp"] for row in records)
+    foreground_fn = sum(row["default_foreground_fn"] for row in records)
+    foreground_f1 = f1_from_counts(foreground_tp, foreground_fp, foreground_fn)
+    foreground_valid_count = sum(bool(row["foreground_valid"]) for row in records) if args.pcb_foreground else 0
+    foreground_fallback_count = sum(bool(row["foreground_fallback"]) for row in records) if args.pcb_foreground else 0
+    foreground_anomaly_rows = [
+        row for row in anomaly_rows if row["foreground_valid"]
+    ] if args.pcb_foreground else []
+    foreground_gt_total = sum(row["gt_pixels"] for row in foreground_anomaly_rows)
+    foreground_gt_inside_total = sum(row["gt_inside_foreground_pixels"] for row in foreground_anomaly_rows)
+    foreground_gt_coverage_micro = (
+        foreground_gt_inside_total / float(foreground_gt_total)
+    ) if foreground_gt_total else None
+    foreground_mean_area = (
+        float(np.mean([row["foreground_area_fraction"] for row in records]))
+        if args.pcb_foreground and records else None
+    )
+    foreground_normal_fp = sum(row["default_foreground_fp"] for row in normal_rows)
+    foreground_anomaly_fp = sum(row["default_foreground_fp"] for row in anomaly_rows)
+    foreground_normal_fp_suppressed = sum(
+        row["foreground_fp_suppressed_vs_roi"] for row in normal_rows
+    )
+    foreground_zero_tp_anomalies = [
+        row["filename"] for row in anomaly_rows if row["default_foreground_tp"] == 0
+    ]
     zero_tp_anomaly_filenames = [
         row["filename"] for row in anomaly_rows if row["default_roi_tp"] == 0
     ]
@@ -573,6 +668,7 @@ def main() -> None:
     for threshold in thresholds:
         tp = fp = fn = 0
         roi_tp = roi_fp = roi_fn = 0
+        foreground_tp_sweep = foreground_fp_sweep = foreground_fn_sweep = 0
         for row in records:
             pred = row["anomaly_map_native"] >= threshold
             truth = row["truth"]
@@ -585,6 +681,13 @@ def main() -> None:
             roi_tp += one_roi_tp
             roi_fp += one_roi_fp
             roi_fn += one_roi_fn
+            foreground_pred = pred & row["foreground_mask"]
+            one_fg_tp, one_fg_fp, one_fg_fn, _ = binary_counts(
+                foreground_pred, truth
+            )
+            foreground_tp_sweep += one_fg_tp
+            foreground_fp_sweep += one_fg_fp
+            foreground_fn_sweep += one_fg_fn
         sweep_row = {
             "threshold": threshold,
             "pixel_f1": f1_from_counts(tp, fp, fn),
@@ -597,9 +700,34 @@ def main() -> None:
                 "roi_precision": float(roi_tp / (roi_tp + roi_fp)) if roi_tp + roi_fp else 0.0,
                 "roi_recall": float(roi_tp / (roi_tp + roi_fn)) if roi_tp + roi_fn else 0.0,
             })
+        if args.pcb_foreground:
+            sweep_row.update({
+                "foreground_pixel_f1": f1_from_counts(
+                    foreground_tp_sweep, foreground_fp_sweep, foreground_fn_sweep
+                ),
+                "foreground_precision": (
+                    float(foreground_tp_sweep / (foreground_tp_sweep + foreground_fp_sweep))
+                    if foreground_tp_sweep + foreground_fp_sweep else 0.0
+                ),
+                "foreground_recall": (
+                    float(foreground_tp_sweep / (foreground_tp_sweep + foreground_fn_sweep))
+                    if foreground_tp_sweep + foreground_fn_sweep else 0.0
+                ),
+            })
         sweep.append(sweep_row)
 
     output.mkdir(parents=True, exist_ok=True)
+    if args.pcb_foreground:
+        foreground_mask_dir = output / "foreground_masks"
+        foreground_mask_dir.mkdir(parents=True, exist_ok=True)
+        for row in records:
+            mask_image = Image.fromarray(
+                row["foreground_mask"].astype(np.uint8) * 255, mode="L"
+            )
+            mask_image.save(foreground_mask_dir / "{}_foreground.png".format(
+                Path(row["filename"]).stem
+            ))
+
     with (output / "per_image.csv").open("w", encoding="utf-8", newline="") as stream:
         import csv
         writer = csv.DictWriter(stream, fieldnames=[
@@ -612,6 +740,14 @@ def main() -> None:
             "gt_inside_roi_pixels", "gt_outside_roi_pixels", "gt_roi_coverage",
             "default_roi_tp", "default_roi_fp", "default_roi_fn", "default_roi_tn",
             "default_roi_pixel_f1",
+            "foreground_enabled", "foreground_valid", "foreground_fallback",
+            "foreground_fallback_reason", "foreground_area_fraction",
+            "foreground_fraction_of_roi", "foreground_blue_seed_pixels",
+            "foreground_blue_seed_retention", "gt_inside_foreground_pixels",
+            "gt_outside_foreground_pixels", "gt_foreground_coverage",
+            "default_foreground_tp", "default_foreground_fp",
+            "default_foreground_fn", "default_foreground_tn",
+            "default_foreground_pixel_f1", "foreground_fp_suppressed_vs_roi",
             "gt_score_mean", "gt_score_median", "gt_score_p90", "gt_score_p95",
             "gt_score_p99", "gt_score_max", "non_gt_roi_score_p95",
             "non_gt_roi_score_p99", "gt_fraction_above_non_gt_p95",
@@ -676,6 +812,42 @@ def main() -> None:
         "pcb_roi_normal_image_false_positive_pixels": roi_normal_fp_total if args.pcb_roi else None,
         "pcb_roi_anomalous_image_false_positive_pixels": roi_anomaly_fp_total if args.pcb_roi else None,
         "pcb_roi_zero_true_positive_anomaly_images": zero_tp_anomaly_filenames if args.pcb_roi else None,
+        "pcb_foreground_enabled": bool(args.pcb_foreground),
+        "pcb_foreground_detector": (
+            "OpenCV GrabCut seeded by image-only blue HSV pixels; constrained to image-derived PCB ROI; "
+            "morphological close and conservative dilation; invalid results fall back to rectangular ROI"
+        ) if args.pcb_foreground else None,
+        "pcb_foreground_parameters": {
+            "max_dimension": args.foreground_max_dimension,
+            "grabcut_iterations": args.grabcut_iterations,
+            "dilation_px": args.foreground_dilation_px,
+            "roi_padding_sides_bottom": args.roi_padding,
+            "roi_top_padding": args.roi_top_padding,
+            "blue_hsv": {
+                "hue_min": args.roi_hue_min,
+                "hue_max": args.roi_hue_max,
+                "min_saturation": args.roi_min_saturation,
+                "min_value": args.roi_min_value,
+            },
+        } if args.pcb_foreground else None,
+        "pcb_foreground_valid_masks": foreground_valid_count if args.pcb_foreground else None,
+        "pcb_foreground_fallback_masks": foreground_fallback_count if args.pcb_foreground else None,
+        "pcb_foreground_mean_area_fraction": foreground_mean_area if args.pcb_foreground else None,
+        "pcb_foreground_ground_truth_coverage_micro_valid_anomalies": (
+            foreground_gt_coverage_micro if args.pcb_foreground else None
+        ),
+        "pcb_foreground_default_pixel_f1": foreground_f1 if args.pcb_foreground else None,
+        "pcb_foreground_default_tp": foreground_tp if args.pcb_foreground else None,
+        "pcb_foreground_default_fp": foreground_fp if args.pcb_foreground else None,
+        "pcb_foreground_default_fn": foreground_fn if args.pcb_foreground else None,
+        "pcb_foreground_normal_image_fp": foreground_normal_fp if args.pcb_foreground else None,
+        "pcb_foreground_anomalous_image_fp": foreground_anomaly_fp if args.pcb_foreground else None,
+        "pcb_foreground_normal_fp_suppressed_vs_roi": (
+            foreground_normal_fp_suppressed if args.pcb_foreground else None
+        ),
+        "pcb_foreground_zero_tp_anomaly_images": (
+            foreground_zero_tp_anomalies if args.pcb_foreground else None
+        ),
         "score_separation_fields": [
             "gt_score_mean", "gt_score_median", "gt_score_p90", "gt_score_p95",
             "gt_score_p99", "gt_score_max", "non_gt_roi_score_p95",
@@ -689,6 +861,10 @@ def main() -> None:
         "heatmap_normalization": "shared 1st-to-99.5th percentile score scale over all validation maps",
         "best_threshold_on_validation_only": max(sweep, key=lambda item: item["pixel_f1"]) if sweep else None,
         "best_roi_threshold_on_validation_only": max(sweep, key=lambda item: item.get("roi_pixel_f1", -1.0)) if args.pcb_roi and sweep else None,
+        "best_foreground_threshold_on_validation_only": (
+            max(sweep, key=lambda item: item.get("foreground_pixel_f1", -1.0))
+            if args.pcb_foreground and sweep else None
+        ),
         "warning": "Threshold sweep is computed on the same validation split and is exploratory only. Do not report its best F1 as unbiased test performance or deploy the selected threshold without a separate calibration/held-out evaluation.",
     }
     with (output / "threshold_diagnostics.json").open("w", encoding="utf-8") as stream:
@@ -814,7 +990,8 @@ def main() -> None:
         + [("ANOMALY · MOST MISSED PIXELS", row) for row in worst_anomaly[:2]]
     )
     focus_cols = 2
-    focus_tile_w, focus_tile_h = (1300 if args.pcb_roi else 1040), 340
+    focus_tile_w = 1808 if args.pcb_foreground else (1300 if args.pcb_roi else 1040)
+    focus_tile_h = 340
     focus_panel_w, focus_panel_h = 240, 240
     focus_sheet = Image.new(
         "RGB",
@@ -847,6 +1024,17 @@ def main() -> None:
         if args.pcb_roi:
             roi_overlay = mask_overlay(row["original"], row["roi_default_mask"], (30, 210, 140))
             panels.append((roi_overlay, "ROI-FILTERED PRED", x0 + 1028))
+        if args.pcb_foreground:
+            foreground_overlay = mask_overlay(
+                row["original"], row["foreground_mask"], (65, 155, 255)
+            )
+            foreground_prediction_overlay = mask_overlay(
+                row["original"], row["foreground_default_mask"], (235, 70, 75)
+            )
+            panels.append((foreground_overlay, "FOREGROUND MASK", x0 + 1282))
+            panels.append((
+                foreground_prediction_overlay, "FOREGROUND-FILTERED PRED", x0 + 1536
+            ))
         for image, caption, px in panels:
             fitted = fit_image(image, focus_panel_w, focus_panel_h)
             focus_sheet.paste(fitted, (px, y0 + 34))
@@ -869,6 +1057,65 @@ def main() -> None:
     focus_contact_path = output / "focus_case_anomaly_maps.jpg"
     focus_sheet.save(focus_contact_path, quality=94)
 
+    foreground_contact_path = None
+    if args.pcb_foreground:
+        foreground_cases = (
+            [("NORMAL · FOREGROUND MASK", row) for row in worst_normal[:6]]
+            + [("ANOMALY · FOREGROUND MASK", row) for row in worst_anomaly]
+        )
+        contact_cols = 2
+        contact_tile_w, contact_tile_h = 1120, 300
+        contact_panel_w, contact_panel_h = 250, 210
+        foreground_sheet = Image.new(
+            "RGB",
+            (contact_cols * contact_tile_w,
+             max(1, (len(foreground_cases) + contact_cols - 1) // contact_cols) * contact_tile_h),
+            "#0a1d2a",
+        )
+        foreground_draw = ImageDraw.Draw(foreground_sheet)
+        for index, (case_label, row) in enumerate(foreground_cases):
+            col, grid_row = index % contact_cols, index // contact_cols
+            x0, y0 = col * contact_tile_w, grid_row * contact_tile_h
+            foreground_draw.rectangle(
+                (x0 + 4, y0 + 4, x0 + contact_tile_w - 4, y0 + contact_tile_h - 4),
+                fill="#112d3d", outline="#355568", width=2
+            )
+            foreground_draw.text(
+                (x0 + 12, y0 + 8),
+                "{} · {}".format(case_label, row["filename"]),
+                fill="#e6f0f5", font=title_font
+            )
+            panels = [
+                (draw_roi_outline(row["original"], row["roi_bbox"]), "ORIGINAL + ROI"),
+                (mask_overlay(row["original"], row["foreground_mask"], (65, 155, 255)), "FOREGROUND MASK"),
+                (mask_overlay(row["original"], row["truth"], (245, 190, 35)), "GROUND TRUTH"),
+                (heatmap_overlay(row["original"], row["anomaly_map_native"], heatmap_range), "RAW ANOMALY MAP"),
+            ]
+            for panel_index, (panel_image, caption) in enumerate(panels):
+                px = x0 + 12 + panel_index * 272
+                fitted = fit_image(panel_image, contact_panel_w, contact_panel_h)
+                foreground_sheet.paste(fitted, (px, y0 + 34))
+                foreground_draw.rectangle(
+                    (px, y0 + 34, px + fitted.width, y0 + 34 + fitted.height),
+                    outline="#7a93a1", width=1
+                )
+                foreground_draw.text(
+                    (px, y0 + 252), caption, fill="#d6e2e9", font=caption_font
+                )
+            foreground_draw.text(
+                (x0 + 12, y0 + 275),
+                "FG valid={} fallback={} area={:.3f} TP={} FP={} FN={} coverage={}".format(
+                    row["foreground_valid"], row["foreground_fallback"],
+                    row["foreground_area_fraction"], row["default_foreground_tp"],
+                    row["default_foreground_fp"], row["default_foreground_fn"],
+                    "{:.2%}".format(row["gt_foreground_coverage"])
+                    if row["gt_foreground_coverage"] != "" else "n/a"
+                ),
+                fill="#9bb0bd", font=caption_font
+            )
+        foreground_contact_path = output / "pcb_foreground_audit_contact_sheet.jpg"
+        foreground_sheet.save(foreground_contact_path, quality=93)
+
     print("\nPATCHCORE VALIDATION DIAGNOSTICS")
     print("Category:", args.category)
     print("Images:", len(records))
@@ -885,6 +1132,16 @@ def main() -> None:
         print("PCB ROI ground-truth coverage on valid anomalous images:", roi_gt_coverage_micro)
         print("PCB ROI mean area fraction among valid detections:", roi_mean_valid_area)
         print("PCB ROI normal false-positive pixels suppressed:", roi_normal_fp_suppressed)
+    if args.pcb_foreground:
+        print("PCB foreground valid masks:", foreground_valid_count, "/", len(records))
+        print("PCB foreground safety fallbacks:", foreground_fallback_count)
+        print("PCB foreground mean area fraction:", foreground_mean_area)
+        print("PCB foreground ground-truth coverage on valid anomalies:", foreground_gt_coverage_micro)
+        print("PCB foreground default pixel F1:", "{:.6f}".format(foreground_f1))
+        print("PCB foreground default TP / FP / FN:", foreground_tp, "/", foreground_fp, "/", foreground_fn)
+        print("PCB foreground normal false-positive pixels:", foreground_normal_fp)
+        print("PCB foreground normal FP suppressed vs ROI:", foreground_normal_fp_suppressed)
+        print("PCB foreground masks:", output / "foreground_masks")
     print("Shared heatmap score range (q01 to q995):", heatmap_range)
     print("Threshold sweep: bilinear native-resolution scores, 50 quantiles")
     print("\nVALIDATION-ONLY RAW MAP THRESHOLD SWEEP")
@@ -897,6 +1154,8 @@ def main() -> None:
     print("\nContact sheet:", contact_path)
     print("Error-focused contact sheet:", error_contact_path)
     print("High-resolution focus cases:", focus_contact_path)
+    if foreground_contact_path is not None:
+        print("PCB foreground audit contact sheet:", foreground_contact_path)
     print("Threshold report:", output / "threshold_diagnostics.json")
     print("Per-image report:", output / "per_image.csv")
     print("Threshold sweep uses validation labels and is diagnostic only.")
