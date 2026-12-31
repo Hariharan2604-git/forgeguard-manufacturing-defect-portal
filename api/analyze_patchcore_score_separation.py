@@ -282,9 +282,11 @@ def markdown_report(report: dict[str, Any]) -> str:
         "",
         "Fraction of annotated defect pixels scoring above the same image's non-defect ROI score tail:",
         "",
-        "- Above non-defect ROI p95: median {}, minimum {}.",
+        "- Above non-defect ROI p95: median {}, minimum {}.".format(
+            fmt(p95["p50"]), fmt(p95["min"])
+        ),
         "- Above non-defect ROI p99: median {}, minimum {}.".format(
-            fmt(p95["p50"]), fmt(p95["min"]), fmt(p99["p50"]), fmt(p99["min"])
+            fmt(p99["p50"]), fmt(p99["min"])
         ),
         "",
         "## Anomalous images with weakest score separation",
