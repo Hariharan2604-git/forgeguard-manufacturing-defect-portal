@@ -285,3 +285,12 @@ Shared heatmap display range: q01 = 0.16174694896; q99.5 = 0.49111872911. The se
 Visual review of the shared-scale focused contact sheet suggests that some strong normal-image activations occur near board boundaries or on surrounding grey background, while several anomalous images show weak, diffuse, or spatially displaced activations. This supports testing background/ROI sensitivity, but is not proof of the root cause.
 
 Next investigation: assess PCB foreground ROI versus background anomaly-score distributions on native images, quantify false-positive pixels inside and outside the PCB region, verify mask registration, and then compare a controlled ROI-only diagnostic against the full-frame baseline. Any ROI detector must be derived without using defect masks as input. Do not train or choose a deployment threshold using the official test split.
+
+
+#### Experimental PCB2 image-only ROI comparison — 31 December 2026
+
+The PatchCore validation diagnostic now supports an opt-in blue-PCB ROI comparison via `--pcb-roi`. It estimates a padded rectangular board region from the original image's Pillow HSV blue-pixel mask, applies morphological closing, and uses only image pixels; ground-truth masks are used only afterward for evaluation. Implausible detections fall back to a full-frame mask and are flagged invalid.
+
+The diagnostic reports full-frame versus ROI-filtered default-mask counts/F1, ROI detection validity, ROI area fraction, ground-truth defect-mask coverage inside the ROI, and paired full-frame/ROI threshold sweeps at the same 50 validation-derived thresholds. It adds an ROI outline and ROI-filtered prediction panel to the high-resolution focus-case gallery. This is an exploratory PCB2-specific color heuristic, not a trained detector and not suitable for other categories without separate validation.
+
+Run with `--pcb-roi` to enable it. A useful ROI must have high defect-mask coverage on anomalous validation images while reducing false-positive pixels on normal images. Reject the approach if it clips real defect masks or if detections are invalid. All scores remain validation-only; do not use the held-out test split for tuning and do not connect this ROI heuristic to the live camera until independently validated.
