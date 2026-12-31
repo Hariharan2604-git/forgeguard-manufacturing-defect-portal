@@ -277,7 +277,7 @@ def main() -> None:
         nargs="+",
         type=int,
         default=[0, 7, 14, 21, 28, 42, 56, 84],
-        help="Additional native-resolution square dilation radii applied to the saved base mask.",
+        help="Additional native-resolution elliptical dilation radii applied to the saved base mask.",
     )
     parser.add_argument("--expected-images", type=int, default=99)
     parser.add_argument(
