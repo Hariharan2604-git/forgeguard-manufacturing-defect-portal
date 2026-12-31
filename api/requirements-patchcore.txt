@@ -1,3 +1,5 @@
 # Isolated environment for the PatchCore benchmark.
 # Keep this separate from api/requirements.txt and the YOLO26 .venv.
 anomalib==2.9.0
+# Required for image-only GrabCut foreground diagnostics.
+opencv-python-headless>=4.8.0
