@@ -631,3 +631,24 @@ python api/diagnose_patchcore_validation.py \
 Reports are written to `normal_only_threshold_calibration/summary.json`, `summary.csv`, and `fold_results.csv` within the output directory. For each path and target, inspect the calibrated threshold, held-out normal pixel FPR, normal-image false-alarm rate, anomalous-image pixel precision/recall/F1, minimum per-anomaly recall, and combined pixel metrics.
 
 The five folds evaluate each normal image once as held-out normal data. The same nine anomalous validation images are evaluated under each fold's normal-only threshold, so their fold metrics are repeated measurements under different calibration samples, not five independent anomaly test sets. This remains validation-only evidence. Do not select a production threshold or connect the model to the live camera based on this report; freeze the model and thresholding approach, then evaluate once on an untouched held-out set.
+
+
+
+#### PCB2 normal-only calibration: per-anomaly case review — 31 December 2026
+
+The first five-fold normal-only validation calibration printed anomaly-only precision/recall/F1 separately from the held-out normal image false-alarm rate. Anomaly-only precision excludes normal-board false-positive pixels; it must not be described as overall industrial precision. The calibration fold JSON already includes combined precision/recall/F1, which count false positives on held-out normal images as well as non-defect pixels on anomalous images.
+
+To review individual anomalous boards without rerunning PatchCore, use `api/report_patchcore_normal_calibration.py`:
+
+```bash
+python api/report_patchcore_normal_calibration.py \
+  --input runs/forgeguard-patchcore/pcb2/diagnostics-normal-only-calibration/normal_only_threshold_calibration/summary.json
+```
+
+Outputs are written under `normal_only_threshold_calibration/case_review/`:
+- `anomaly_case_summary.csv`: one row per path, target FPR, and anomalous image. Includes mean and standard deviation across folds for per-image TP/FP/FN, recall, F1, mask coverage and fold-calibrated threshold, plus recall/F1 ranges.
+- `case_review.md`: operating-point summary with both anomaly-only and combined precision/recall/F1, plus the five lowest-recall anomaly cases per path and target FPR.
+
+The same nine anomalous validation images are evaluated in every fold under different normal-only thresholds. Their repeated rows are not independent anomaly test samples. The report script reads saved JSON only; it performs no model inference, threshold selection, or held-out test access.
+
+The diagnostic console summary now prints both anomaly-only P/R/F1 and combined P/R/F1 to avoid treating the former as overall precision. Review per-case failures and combined metrics before proposing any model or threshold change.
