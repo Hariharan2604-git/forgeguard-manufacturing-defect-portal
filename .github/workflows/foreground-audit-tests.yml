@@ -32,7 +32,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install audit dependencies
-        run: python -m pip install --upgrade pip numpy pillow
+        run: python -m pip install --upgrade pip numpy pillow opencv-python-headless
 
       - name: Run foreground boundary audit tests
         run: python api/test_patchcore_foreground_audit.py
