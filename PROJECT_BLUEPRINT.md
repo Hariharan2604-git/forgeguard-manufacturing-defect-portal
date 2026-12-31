@@ -858,3 +858,31 @@ The focused annotation-coverage audit of `pcb2_009078.jpg` found that asymmetric
 This is a result on one validation outlier only; it does not establish that the asymmetric rule is suitable for all PCB2 images. The primary validation diagnostic `api/diagnose_patchcore_validation.py` now accepts the diagnostic-only `--roi-top-padding` option. With `--roi-padding 0.08 --roi-top-padding 0.40`, it expands only the top side of the image-derived blue-PCB ROI while retaining 8% horizontal and bottom margins. Ground-truth masks are not used in ROI construction.
 
 Next run the entire PCB2 validation split with this setting and compare 99/99 ROI validity, anomalous-image ground-truth coverage, ROI area, normal-image FP suppression, aggregate FP/FN and pixel F1 against the existing uniform-padding baselines. If the rule reduces coverage on any other defect sample or causes unacceptable background FP, revise it rather than adopting it. This remains an experiment on validation data; do not connect it to the camera or select deployment parameters until an independent held-out evaluation has been completed.
+
+
+#### PCB2 asymmetric ROI validation result — 31 December 2026
+
+The full PCB2 validation diagnostic was run with image-only asymmetric ROI parameters: 8% horizontal/left/right/bottom padding and 40% top padding relative to the raw blue-board bounding-box height.
+
+Observed validation results:
+- 99/99 valid ROI detections.
+- 9/9 anomalous validation images had valid ROI detections.
+- Ground-truth defect-mask coverage across anomalous validation images: 100.00%.
+- Mean rectangular ROI area: approximately 49.86% of the source image.
+- Full-frame default post-processor: TP 17,967; FP 686,017; FN 17,511; pixel F1 approximately 0.048595.
+- Asymmetric ROI-filtered default post-processor: TP 17,967; FP 473,182; FN 17,511; pixel F1 approximately 0.068234.
+- False-positive reduction relative to full frame: 212,835 pixels, approximately 31.02%.
+- Normal-image false-positive pixels suppressed: 86,637.
+
+Compared with the previous uniform 8% ROI experiment, asymmetric top padding increased annotated defect coverage from approximately 95.92% to 100.00%, while the mean ROI area increased from approximately 39.10% to 49.86%. Pixel F1 changed slightly from approximately 0.068473 to 0.068234, and FP increased from 471,345 to 473,182. The unchanged TP/FN counts indicate that the ROI did not clip ground-truth defect pixels in this validation run; the low recall of the underlying default prediction mask remains unresolved.
+
+**Current decision:** retain 8% horizontal/left/right/bottom padding and 40% top padding as the leading PCB2 validation candidate. This is not a production-approved setting. It is specific to the PCB2 image family and must not be applied to other component categories by assumption.
+
+The threshold sweep is validation-only and is not an unbiased final performance estimate. The held-out test split has not been used. Before live-camera integration, freeze the ROI rule and model configuration, then perform a one-time untouched held-out evaluation. Also evaluate image-level normal/defect decisions and false reject / false accept rates; pixel metrics alone do not establish manufacturing-line performance.
+
+Next work:
+1. Audit the 90 normal PCB2 validation images and review residual false-positive regions.
+2. Freeze the PCB2 candidate geometry and verify exact image/mask alignment.
+3. Build crop-based PatchCore as a separate experiment, training only on consistently preprocessed normal images.
+4. Compare full-frame, post-inference ROI filtering and crop-trained inference on the same validation protocol.
+5. Preserve all other component categories as separate configurations until their own image-only ROI detectors are validated.
