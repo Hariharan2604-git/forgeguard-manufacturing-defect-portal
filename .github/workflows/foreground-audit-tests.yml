@@ -10,6 +10,8 @@ on:
       - "api/diagnose_patchcore_validation.py"
       - "api/analyze_patchcore_score_separation.py"
       - "api/test_patchcore_score_separation.py"
+      - "api/patchcore_normal_calibration.py"
+      - "api/test_patchcore_normal_calibration.py"
       - ".github/workflows/foreground-audit-tests.yml"
   pull_request:
     paths:
@@ -20,6 +22,8 @@ on:
       - "api/diagnose_patchcore_validation.py"
       - "api/analyze_patchcore_score_separation.py"
       - "api/test_patchcore_score_separation.py"
+      - "api/patchcore_normal_calibration.py"
+      - "api/test_patchcore_normal_calibration.py"
       - ".github/workflows/foreground-audit-tests.yml"
 
 permissions:
@@ -54,3 +58,9 @@ jobs:
 
       - name: Compile score separation report
         run: python -m py_compile api/analyze_patchcore_score_separation.py
+
+      - name: Run normal-only calibration tests
+        run: python api/test_patchcore_normal_calibration.py
+
+      - name: Compile normal-only calibration modules
+        run: python -m py_compile api/patchcore_normal_calibration.py api/diagnose_patchcore_validation.py
