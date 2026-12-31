@@ -416,3 +416,24 @@ Next work:
 3. Build crop-based PatchCore as a separate experiment, training only on consistently preprocessed normal images.
 4. Compare full-frame, post-inference ROI filtering and crop-trained inference on the same validation protocol.
 5. Preserve all other component categories as separate configurations until their own image-only ROI detectors are validated.
+
+
+#### PatchCore residual score-separation diagnostic — 31 December 2026
+
+The asymmetric PCB2 validation per-image report shows three anomalous validation images with zero default ROI true-positive pixels:
+- `pcb2_009082.jpg`: FN 6,515 / GT 6,515, pixel F1 0.
+- `pcb2_009080.jpg`: FN 2,550 / GT 2,550, pixel F1 0.
+- `pcb2_009078.jpg`: FN 2,390 / GT 2,390, pixel F1 0.
+
+Other difficult cases include `pcb2_009076.jpg` (FN 2,106 / GT 2,741), `pcb2_009079.jpg` (FN 1,861 / GT 5,778), and `pcb2_009081.jpg` (FN 1,522 / GT 6,581). Across the nine anomalous validation images, aggregate TP/FN remain 17,967/17,511. The ROI coverage fix therefore did not improve model sensitivity.
+
+The ten-row normal-image FP report is concentrated in `pcb2_008532.jpg` (14,069 FP pixels) and `pcb2_008502.jpg` (174 FP pixels); the other eight displayed normal images have zero FP pixels at the default mask. The global FP count also includes non-defect pixels predicted within anomalous images, so normal-image FPs and anomalous-image FPs must be reported separately.
+
+The validation diagnostic now also exports `score_separation_by_image.csv` and per-image continuous anomaly-score statistics:
+- mean/median/p90/p95/p99/max score over ground-truth defect pixels;
+- p95/p99 score over non-defect pixels inside the ROI;
+- fraction of GT pixels scoring above the non-GT ROI p95 and p99.
+
+The JSON summary separately reports normal-image and anomalous-image false-positive pixel totals and lists anomalous images with zero ROI true positives. These score distributions distinguish weak feature separation from a default post-processing threshold that may be too conservative. They are validation diagnostics, not a new trained model or an unbiased test result.
+
+Next step: rerun the asymmetric PCB2 validation diagnostic and inspect `score_separation_by_image.csv` for the three zero-TP cases. If their GT scores remain below the non-GT score tail, investigate PatchCore feature extraction, image alignment, and normal-memory contamination. If GT scores are well separated but default masks remain empty, investigate calibration/post-processing separately. Freeze decisions before evaluating the untouched held-out split.
