@@ -1096,3 +1096,36 @@ python api/analyze_patchcore_score_separation.py \
 The report is written to `score_separation_report/score_separation_report.json` and `score_separation_report.md` inside that diagnostics directory. This is a read-only summary of existing validation CSVs; no model is loaded, no training/inference is performed, and the held-out test split is not accessed.
 
 Tests are in `api/test_patchcore_score_separation.py`. The report is investigative only. It does not select or approve a deployment threshold. In particular, a low fraction of defect pixels above the same-image non-defect score tail would indicate weak local ranking/separation, while strong separation accompanied by poor thresholded F1 would point toward a threshold/post-processing mismatch. Review individual cases before deciding which issue dominates.
+
+
+
+#### PCB2 normal-only threshold calibration — 31 December 2026
+
+The score-separation report for the 99-image validation set showed a maximum pixel anomaly-map score AUC of 0.94691 (this is not Anomalib's image-level `pred_score` AUROC). Median annotated-defect fraction above the same image's non-defect ROI p95 was 0.98587, but the minimum was 0.0. The weakest local separation appeared in `pcb2_009077.jpg`, `pcb2_009080.jpg`, and `pcb2_009078.jpg`. Normal-image false positives were concentrated primarily in `pcb2_008532.jpg` (1,469 ROI false-positive pixels) and `pcb2_008502.jpg` (174).
+
+A normal-only threshold calibration experiment is now available through `api/patchcore_normal_calibration.py`, integrated into `api/diagnose_patchcore_validation.py` using `--normal-calibration-target-fprs`. It splits the 90 normal validation images into deterministic folds. For each fold, it estimates separate thresholds for full-frame, rectangular ROI, and saved GrabCut foreground score pixels using only calibration-fold normal images. The thresholds are evaluated on disjoint held-out normal images and all nine anomalous validation images. Anomaly labels and masks are not used to choose the thresholds. To limit memory, at most 100,000 score pixels are sampled deterministically per calibration normal image.
+
+Run from the repository root:
+
+```bash
+python api/diagnose_patchcore_validation.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --device mps \
+  --batch-size 2 \
+  --workers 0 \
+  --samples-per-class 9 \
+  --pcb-roi \
+  --roi-padding 0.08 \
+  --roi-top-padding 0.40 \
+  --pcb-foreground \
+  --foreground-dilation-px 7 \
+  --normal-calibration-target-fprs 0.001 0.0025 0.005 0.01 \
+  --normal-calibration-folds 5 \
+  --normal-calibration-samples-per-image 100000 \
+  --output runs/forgeguard-patchcore/pcb2/diagnostics-normal-only-calibration
+```
+
+Reports are written to `normal_only_threshold_calibration/summary.json`, `summary.csv`, and `fold_results.csv` within the output directory. For each path and target, inspect the calibrated threshold, held-out normal pixel FPR, normal-image false-alarm rate, anomalous-image pixel precision/recall/F1, minimum per-anomaly recall, and combined pixel metrics.
+
+The five folds evaluate each normal image once as held-out normal data. The same nine anomalous validation images are evaluated under each fold's normal-only threshold, so their fold metrics are repeated measurements under different calibration samples, not five independent anomaly test sets. This remains validation-only evidence. Do not select a production threshold or connect the model to the live camera based on this report; freeze the model and thresholding approach, then evaluate once on an untouched held-out set.
