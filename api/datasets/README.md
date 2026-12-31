@@ -484,3 +484,6 @@ python api/diagnose_patchcore_validation.py \
 ```
 
 The heuristic is intentionally restricted to the PCB2 category. It estimates a padded ROI from blue pixels in the original image and compares full-frame vs ROI-filtered predictions. Review `threshold_diagnostics.json`, `per_image.csv`, and `focus_case_anomaly_maps.jpg`. Accept an ROI only if its detections are valid and it retains nearly all ground-truth defect pixels while materially reducing false positives; any ROI-threshold sweep remains validation-only.
+
+
+ROI reporting safeguard: the aggregate ground-truth defect coverage is calculated only over anomalous images whose ROI detections passed the detector's plausibility checks. Invalid anomalous-image ROI detections are counted separately and safely fall back to full-frame inference. Mean ROI area is reported only across valid detections. This prevents a failed ROI detector from inflating apparent defect coverage.
