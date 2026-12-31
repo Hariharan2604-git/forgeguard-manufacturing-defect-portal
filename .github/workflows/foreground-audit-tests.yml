@@ -8,6 +8,8 @@ on:
       - "api/audit_patchcore_foreground_expansion.py"
       - "api/test_patchcore_foreground_expansion.py"
       - "api/diagnose_patchcore_validation.py"
+      - "api/analyze_patchcore_score_separation.py"
+      - "api/test_patchcore_score_separation.py"
       - ".github/workflows/foreground-audit-tests.yml"
   pull_request:
     paths:
@@ -44,3 +46,9 @@ jobs:
 
       - name: Compile PatchCore validation diagnostic
         run: python -m py_compile api/diagnose_patchcore_validation.py api/audit_patchcore_foreground_expansion.py
+
+      - name: Run score separation report tests
+        run: python api/test_patchcore_score_separation.py
+
+      - name: Compile score separation report
+        run: python -m py_compile api/analyze_patchcore_score_separation.py
