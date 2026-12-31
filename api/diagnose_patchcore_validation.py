@@ -450,7 +450,7 @@ def main() -> None:
                 "default_pixel_f1": f1_from_counts(tp, fp, fn),
                 "roi_enabled": bool(args.pcb_roi),
                 "roi_valid": bool(roi_valid),
-                "roi_bbox": "" if roi_bbox is None else ",".join(str(v) for v in roi_bbox),
+                "roi_bbox": roi_bbox,
                 "roi_area_fraction": float(roi_mask.mean()) if args.pcb_roi else 1.0,
                 "roi_blue_pixel_fraction": float(roi_blue_fraction),
                 "gt_inside_roi_pixels": gt_inside_roi,
@@ -555,7 +555,10 @@ def main() -> None:
         ])
         writer.writeheader()
         for row in records:
-            writer.writerow({key: row[key] for key in writer.fieldnames})
+            csv_row = {key: row[key] for key in writer.fieldnames}
+            bbox = row["roi_bbox"]
+            csv_row["roi_bbox"] = "" if bbox is None else ",".join(str(value) for value in bbox)
+            writer.writerow(csv_row)
 
     summary = {
         "category": args.category,
