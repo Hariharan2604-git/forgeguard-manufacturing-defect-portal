@@ -459,3 +459,12 @@ Next investigation: assess PCB foreground ROI versus background anomaly-score di
 
 
 The corrected diagnostic additionally writes `focus_case_anomaly_maps.jpg`: a larger 2×2 gallery of the two highest false-positive normal samples and the two anomalous samples with the most missed pixels. It uses the same shared heatmap scale and includes original, ground-truth, raw heatmap, and default prediction panels.
+
+
+#### Experimental PCB2 image-only ROI comparison — 31 December 2026
+
+The PatchCore validation diagnostic now supports an opt-in blue-PCB ROI comparison via `--pcb-roi`. It estimates a padded rectangular board region from the original image's Pillow HSV blue-pixel mask, applies morphological closing, and uses only image pixels; ground-truth masks are used only afterward for evaluation. Implausible detections fall back to a full-frame mask and are flagged invalid.
+
+The diagnostic reports full-frame versus ROI-filtered default-mask counts/F1, ROI detection validity, ROI area fraction, ground-truth defect-mask coverage inside the ROI, and paired full-frame/ROI threshold sweeps at the same 50 validation-derived thresholds. It adds an ROI outline and ROI-filtered prediction panel to the high-resolution focus-case gallery. This is an exploratory PCB2-specific color heuristic, not a trained detector and not suitable for other categories without separate validation.
+
+Run with `--pcb-roi` to enable it. A useful ROI must have high defect-mask coverage on anomalous validation images while reducing false-positive pixels on normal images. Reject the approach if it clips real defect masks or if detections are invalid. All scores remain validation-only; do not use the held-out test split for tuning and do not connect this ROI heuristic to the live camera until independently validated.
