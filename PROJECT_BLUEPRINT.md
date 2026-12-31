@@ -825,3 +825,23 @@ python api/inspect_patchcore_roi_case.py \
 ```
 
 The audit image defaults to `runs/forgeguard-patchcore/pcb2/roi-audit/pcb2_009078_roi_audit.jpg`. Inspect whether the excluded annotation lies beyond the raw blue-board boundary, is caused by a mask/image registration issue, or indicates that the blue-only rectangle is an inadequate representation of this board. Do not adopt a larger global padding or build crop-based PatchCore until this outlier is understood. All results are validation-only.
+
+
+#### PCB2 asymmetric top-extension boundary diagnostic — 31 December 2026
+
+Inspection of `pcb2_009078.jpg` shows the ground-truth defect mask includes a narrow feature extending above the blue substrate's raw HSV bounding box. A symmetric rectangular padding wastes area on left/right/bottom background while the relevant annotation extends primarily upward. This is a visual hypothesis from the validation audit, not yet a verified root-cause diagnosis of the physical defect or annotation.
+
+The diagnostic utility `api/inspect_patchcore_roi_case.py` now supports `--top-extensions`. It retains a small symmetric side/bottom base margin and varies only the top extension relative to the raw blue-bbox height. This is an audit-only image-derived ROI test; the ground-truth mask is used only to score coverage after each ROI is constructed. It does not run PatchCore and does not alter production inference.
+
+Suggested focused test:
+```bash
+python api/inspect_patchcore_roi_case.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --filename pcb2_009078.jpg \
+  --paddings 0.08 \
+  --top-extensions 0.40 0.45 0.50 0.55 \
+  --output runs/forgeguard-patchcore/pcb2/roi-audit/pcb2_009078_top_extension_audit.jpg
+```
+
+Compare defect coverage, excluded annotation pixels and ROI area. If top extension recovers the annotated feature with limited additional area, test the asymmetric rule across the full PCB2 validation set, including normal images, before considering any inference change. Do not tune an automatic ROI using test labels; retain the held-out test split for final evaluation. A broad fixed top margin is not presumed safe for all manufacturing components.
