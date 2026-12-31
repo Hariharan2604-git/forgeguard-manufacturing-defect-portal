@@ -58,7 +58,7 @@ class ScoreSeparationTests(unittest.TestCase):
         )
 
         self.assertEqual(report["images"], 4)
-        self.assertEqual(report["image_score_separation"]["image_level_auc_from_saved_image_scores"], 1.0)
+        self.assertEqual(report["image_score_separation"]["max_pixel_anomaly_score_auc"], 1.0)
         self.assertEqual(
             report["anomalies_weakest_score_separation_first"][0]["filename"],
             "bad2.jpg",
