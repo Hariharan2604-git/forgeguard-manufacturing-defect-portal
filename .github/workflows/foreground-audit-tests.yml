@@ -7,6 +7,7 @@ on:
       - "api/test_patchcore_foreground_audit.py"
       - "api/audit_patchcore_foreground_expansion.py"
       - "api/test_patchcore_foreground_expansion.py"
+      - "api/diagnose_patchcore_validation.py"
       - ".github/workflows/foreground-audit-tests.yml"
   pull_request:
     paths:
@@ -39,3 +40,6 @@ jobs:
 
       - name: Run foreground expansion audit tests
         run: python api/test_patchcore_foreground_expansion.py
+
+      - name: Compile PatchCore validation diagnostic
+        run: python -m py_compile api/diagnose_patchcore_validation.py api/audit_patchcore_foreground_expansion.py
