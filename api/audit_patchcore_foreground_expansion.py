@@ -110,7 +110,7 @@ def detect_asymmetric_blue_roi(
 
 
 def expand_mask(mask: np.ndarray, radius_px: int, roi: np.ndarray) -> np.ndarray:
-    """Expand a binary mask by a square max-filter, then constrain it to ROI."""
+    """Expand with an OpenCV elliptical kernel, then constrain the result to ROI."""
     if mask.shape != roi.shape:
         raise ValueError("foreground mask and ROI must have identical shapes")
     if radius_px < 0:
@@ -118,10 +118,20 @@ def expand_mask(mask: np.ndarray, radius_px: int, roi: np.ndarray) -> np.ndarray
     if radius_px == 0:
         return np.logical_and(mask, roi)
 
-    filter_size = radius_px * 2 + 1
-    image = Image.fromarray(mask.astype(np.uint8) * 255, mode="L")
-    expanded = image.filter(ImageFilter.MaxFilter(filter_size))
-    return np.logical_and(np.asarray(expanded, dtype=np.uint8) > 0, roi)
+    try:
+        import cv2
+    except ImportError as exc:
+        raise RuntimeError(
+            "OpenCV is required for native-resolution expansion. "
+            "Install opencv-python-headless or run inside the PatchCore environment."
+        ) from exc
+
+    kernel_size = radius_px * 2 + 1
+    kernel = cv2.getStructuringElement(
+        cv2.MORPH_ELLIPSE, (kernel_size, kernel_size)
+    )
+    expanded = cv2.dilate(mask.astype(np.uint8), kernel, iterations=1)
+    return np.logical_and(expanded > 0, roi)
 
 
 def overlay_mask(
@@ -488,7 +498,7 @@ def main() -> None:
         "anomaly_images": len(anomaly_rows),
         "base_mask_description": (
             "Saved image-only GrabCut mask from the 7px run. Additional expansion is a "
-            "native-resolution square max-filter and is clipped to the independent image-only "
+            "native-resolution elliptical dilation and is clipped to the independent image-only "
             "8% sides/bottom, 40% top asymmetric ROI."
         ),
         "ground_truth_policy": (
@@ -531,7 +541,7 @@ def main() -> None:
     print("PCB2 foreground expansion audit")
     print("Validation images:", len(records), "(normal={}, anomaly={})".format(len(normal_rows), len(anomaly_rows)))
     print("Source foreground masks:", foreground_directory)
-    print("Additional square expansions:", expansions)
+    print("Additional elliptical expansions:", expansions)
     print("\nEXPANSION SUMMARY (validation only)")
     for row in summary_rows:
         print(
