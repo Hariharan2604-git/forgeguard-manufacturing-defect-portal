@@ -12,6 +12,8 @@ on:
       - "api/test_patchcore_score_separation.py"
       - "api/patchcore_normal_calibration.py"
       - "api/test_patchcore_normal_calibration.py"
+      - "api/report_patchcore_normal_calibration.py"
+      - "api/test_patchcore_calibration_review.py"
       - ".github/workflows/foreground-audit-tests.yml"
   pull_request:
     paths:
@@ -64,3 +66,9 @@ jobs:
 
       - name: Compile normal-only calibration modules
         run: python -m py_compile api/patchcore_normal_calibration.py api/diagnose_patchcore_validation.py
+
+      - name: Run calibration case review tests
+        run: python api/test_patchcore_calibration_review.py
+
+      - name: Compile calibration case review
+        run: python -m py_compile api/report_patchcore_normal_calibration.py
