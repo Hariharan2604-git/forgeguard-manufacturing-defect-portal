@@ -437,3 +437,54 @@ The validation diagnostic now also exports `score_separation_by_image.csv` and p
 The JSON summary separately reports normal-image and anomalous-image false-positive pixel totals and lists anomalous images with zero ROI true positives. These score distributions distinguish weak feature separation from a default post-processing threshold that may be too conservative. They are validation diagnostics, not a new trained model or an unbiased test result.
 
 Next step: rerun the asymmetric PCB2 validation diagnostic and inspect `score_separation_by_image.csv` for the three zero-TP cases. If their GT scores remain below the non-GT score tail, investigate PatchCore feature extraction, image alignment, and normal-memory contamination. If GT scores are well separated but default masks remain empty, investigate calibration/post-processing separately. Freeze decisions before evaluating the untouched held-out split.
+
+
+#### PCB foreground-mask validation experiment — 31 December 2026
+
+A diagnostic-only, image-derived PCB foreground stage is now available for the PCB2 validation workflow. It runs after the established asymmetric rectangular ROI (8% left/right/bottom padding and 40% top padding) and before applying the existing default PatchCore prediction mask.
+
+Implementation:
+- `api/pcb_foreground.py` builds a GrabCut foreground mask from the original RGB image, image-derived ROI, and blue HSV foreground seeds.
+- Ground-truth masks and anomaly maps are not accepted as inputs to the segmentation function; they are used only afterward by the validation evaluator.
+- GrabCut runs on a bounded resolution (default longest dimension 640), then maps its mask back to native resolution.
+- The result is constrained to the asymmetric ROI and receives a conservative 7-pixel native-resolution dilation.
+- If OpenCV is unavailable, the ROI is invalid, blue seeds are insufficient, GrabCut errors, seed retention is too low, or mask area checks fail, the function fails open to the rectangular ROI. Such images are counted as fallbacks and are not counted as valid foreground segmentations.
+
+The PatchCore validation diagnostic `api/diagnose_patchcore_validation.py` now accepts:
+- `--pcb-foreground` (requires `--pcb-roi` and `--category pcb2`)
+- `--foreground-max-dimension 640`
+- `--foreground-dilation-px 7`
+- `--grabcut-iterations 5`
+
+Example full PCB2 validation run:
+```bash
+python api/diagnose_patchcore_validation.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --checkpoint runs/forgeguard-patchcore/pcb2/patchcore.ckpt \
+  --device mps \
+  --batch-size 4 \
+  --workers 0 \
+  --pcb-roi \
+  --roi-padding 0.08 \
+  --roi-top-padding 0.40 \
+  --pcb-foreground \
+  --foreground-max-dimension 640 \
+  --foreground-dilation-px 7 \
+  --grabcut-iterations 5 \
+  --output runs/forgeguard-patchcore/pcb2/diagnostics-foreground
+```
+
+Outputs:
+- `threshold_diagnostics.json`: 99-image foreground validity/fallback counts, fallback reasons, mean mask area, valid-anomaly ground-truth coverage, pixel TP/FP/FN/F1, and validation-only threshold sweep.
+- `per_image.csv`: ROI and foreground metrics, seed retention, fallback reason, GT coverage, and per-image prediction counts.
+- `foreground_masks/*_foreground.png`: native-resolution binary foreground masks.
+- `pcb_foreground_audit_contact_sheet.jpg`: difficult normal/anomaly examples with ROI, foreground mask, GT mask and raw anomaly map.
+- `focus_case_anomaly_maps.jpg`: expanded side-by-side view including foreground-filtered predictions.
+
+A minimal test file, `api/test_pcb_foreground.py`, checks full-frame fail-open behavior, insufficient-seed fallback, and a synthetic PCB image. Run it with:
+```bash
+python api/test_pcb_foreground.py
+```
+
+Decision gate: this is not a deployed mask and has not yet been run on the user's local 99-image dataset. Accept the foreground approach only if all 99 masks have a measured status, the anomalous validation images retain the required ground-truth coverage, valid-mask coverage is high, false positives decline against the existing asymmetric-ROI baseline, and no meaningful increase in false negatives occurs. Review all fallback reasons and the contact sheet. Keep rectangular ROI as the safe fallback and retain the held-out test split untouched. Live-camera behavior is unchanged.
