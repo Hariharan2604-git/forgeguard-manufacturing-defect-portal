@@ -294,7 +294,7 @@ def render_contact_sheet(
     rows = (len(panels) + columns - 1) // columns
     canvas = Image.new(
         "RGB",
-        (columns * panel_width, rows * (panel_height + header_height)),
+        (columns * panel_width, rows * (panel_height + header_height) + 92),
         "#071522",
     )
     draw = ImageDraw.Draw(canvas)
@@ -331,7 +331,7 @@ def render_contact_sheet(
         )
 
     # A compact metrics legend is placed after the panels.
-    footer_y = rows * (panel_height + header_height) - 1
+    footer_y = rows * (panel_height + header_height)
     footer = Image.new("RGB", (canvas.width, 92), "#071522")
     footer_draw = ImageDraw.Draw(footer)
     footer_draw.text(
