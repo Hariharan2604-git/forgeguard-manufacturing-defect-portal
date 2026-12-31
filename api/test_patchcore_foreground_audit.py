@@ -14,6 +14,7 @@ from inspect_patchcore_foreground_case import (
     bbox_gap,
     bbox_iou,
     compare_masks,
+    detect_asymmetric_blue_roi,
     load_binary_mask,
 )
 
@@ -56,6 +57,30 @@ class ForegroundBoundaryAuditTests(unittest.TestCase):
         self.assertEqual(row["gt_outside_foreground_pixels"], 10)
         self.assertAlmostEqual(row["gt_foreground_coverage"], 0.60)
         self.assertFalse(row["resized_to_image"])
+
+    def test_asymmetric_roi_captures_annotation_above_raw_blue_board(self) -> None:
+        image = Image.new("RGB", (400, 260), (70, 70, 70))
+        pixels = image.load()
+        # Synthetic blue board: x=[100,300), y=[100,180).
+        for y in range(100, 180):
+            for x in range(100, 300):
+                pixels[x, y] = (25, 95, 165)
+
+        roi, raw_bbox, roi_bbox, blue_fraction, valid = detect_asymmetric_blue_roi(image)
+        self.assertTrue(valid)
+        self.assertIsNotNone(raw_bbox)
+        self.assertIsNotNone(roi_bbox)
+
+        # This hypothetical annotation is above the blue substrate but inside
+        # the configured 40%-top asymmetric padding. It is not used to build ROI.
+        truth = np.zeros((260, 400), dtype=bool)
+        truth[75:85, 150:170] = True
+
+        self.assertEqual(int(np.logical_and(truth, roi).sum()), int(truth.sum()))
+        raw_box_mask = np.zeros_like(truth)
+        raw_box_mask[raw_bbox[1]:raw_bbox[3], raw_bbox[0]:raw_bbox[2]] = True
+        self.assertEqual(int(np.logical_and(truth, raw_box_mask).sum()), 0)
+        self.assertGreater(blue_fraction, 0.0)
 
     def test_mask_loader_records_nearest_neighbor_resize(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
