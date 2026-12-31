@@ -1448,6 +1448,7 @@ def main() -> None:
                 "path={path} target_normal_FPR={target:.3%} threshold={threshold:.6f} "
                 "heldout_normal_FPR={normal_fpr:.3%} normal_image_alarm={normal_alarm:.1%} "
                 "anomaly_P/R/F1={precision:.3%}/{recall:.3%}/{f1:.4f} "
+                "combined_P/R/F1={combined_precision:.3%}/{combined_recall:.3%}/{combined_f1:.4f} "
                 "worst_anomaly_recall={worst:.3%}".format(
                     path=row["path"],
                     target=row["target_normal_pixel_fpr"],
@@ -1457,6 +1458,9 @@ def main() -> None:
                     precision=row["anomaly_pixel_precision_mean"],
                     recall=row["anomaly_pixel_recall_micro_mean"],
                     f1=row["anomaly_pixel_f1_micro_mean"],
+                    combined_precision=row["combined_pixel_precision_mean"],
+                    combined_recall=row["combined_pixel_recall_mean"],
+                    combined_f1=row["combined_pixel_f1_mean"],
                     worst=row["anomaly_pixel_recall_min_mean"],
                 )
             )
