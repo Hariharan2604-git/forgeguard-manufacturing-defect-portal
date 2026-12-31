@@ -764,3 +764,19 @@ The PatchCore validation diagnostic now supports an opt-in blue-PCB ROI comparis
 The diagnostic reports full-frame versus ROI-filtered default-mask counts/F1, ROI detection validity, ROI area fraction, ground-truth defect-mask coverage inside the ROI, and paired full-frame/ROI threshold sweeps at the same 50 validation-derived thresholds. It adds an ROI outline and ROI-filtered prediction panel to the high-resolution focus-case gallery. This is an exploratory PCB2-specific color heuristic, not a trained detector and not suitable for other categories without separate validation.
 
 Run with `--pcb-roi` to enable it. A useful ROI must have high defect-mask coverage on anomalous validation images while reducing false-positive pixels on normal images. Reject the approach if it clips real defect masks or if detections are invalid. All scores remain validation-only; do not use the held-out test split for tuning and do not connect this ROI heuristic to the live camera until independently validated.
+
+
+Run the opt-in PCB2 ROI comparison (validation only):
+
+```bash
+python api/diagnose_patchcore_validation.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --checkpoint runs/forgeguard-patchcore/pcb2/patchcore.ckpt \
+  --device mps \
+  --batch-size 4 \
+  --workers 0 \
+  --pcb-roi
+```
+
+The heuristic is intentionally restricted to the PCB2 category. It estimates a padded ROI from blue pixels in the original image and compares full-frame vs ROI-filtered predictions. Review `threshold_diagnostics.json`, `per_image.csv`, and `focus_case_anomaly_maps.jpg`. Accept an ROI only if its detections are valid and it retains nearly all ground-truth defect pixels while materially reducing false positives; any ROI-threshold sweep remains validation-only.
