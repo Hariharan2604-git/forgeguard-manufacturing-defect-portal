@@ -1214,3 +1214,26 @@ python api/diagnose_patchcore_validation.py \
 Repeat with the `layer3-only/pcb2/patchcore.ckpt` checkpoint and a distinct output directory. Do not pass a different `--layers`, `--coreset-ratio`, or `--num-neighbors` from the checkpoint metadata; the diagnostic rejects mismatches before inference.
 
 If a checkpoint predates adjacent experiment metadata, the optional `--layers`, `--coreset-ratio`, and `--num-neighbors` flags can specify its known training configuration. Do not guess these values: a guessed architecture can cause missing/unexpected state-dict keys or incompatible nearest-neighbor matrix dimensions.
+
+
+
+#### Matched PatchCore feature-layer ablation comparison
+
+Once the three normal-only calibration runs exist (baseline layer2+layer3, layer2-only, layer3-only), build a matched validation comparison without re-running model inference:
+
+```bash
+python api/compare_patchcore_ablations.py \
+  --baseline runs/forgeguard-patchcore/pcb2/diagnostics-normal-only-calibration/normal_only_threshold_calibration/summary.json \
+  --layer2 runs/forgeguard-patchcore-ablation/diagnostics-layer2-only/normal_only_threshold_calibration/summary.json \
+  --layer3 runs/forgeguard-patchcore-ablation/diagnostics-layer3-only/normal_only_threshold_calibration/summary.json \
+  --output-dir runs/forgeguard-patchcore-ablation/comparison
+```
+
+Outputs:
+- `ablation_comparison.md`: matched operating-point leaderboard and per-model metrics.
+- `ablation_comparison.csv`: one row per model, mask path and target normal FPR, including combined P/R/F1, fold standard deviations, normal pixel FPR, normal-image alarm rate, mask coverage, worst-anomaly recall, worst image filename, and count of zero-mean-recall anomaly images.
+- `per_image_comparison.csv`: fold-averaged recall/F1, fold ranges, and ground-truth mask coverage for each anomalous image and operating point.
+
+The comparator rejects reports unless they match on PCB2 validation split, 90 normal / 9 anomalous images, fold count, seed, calibration sampling cap, target-FPR grid, and mask paths. It ranks combined validation F1 only within identical mask-path/target-FPR operating points. Tie-breakers are lower normal-image alarm rate, lower held-out normal pixel FPR, and higher worst-anomaly recall.
+
+This validates declared protocol metadata; it cannot prove the underlying local image bytes, transforms, augmentation settings, coreset selection, or checkpoint selection were identical. Confirm those controls before attributing changes to feature layers. Rankings are exploratory validation evidence, not a production selection or independent test result. The script reads only calibration JSON and does not load models, run inference, select thresholds, or access the official held-out test split.
