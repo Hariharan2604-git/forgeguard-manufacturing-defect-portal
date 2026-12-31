@@ -160,15 +160,20 @@ def detect_blue_pcb_roi(
     hue_max: int = 195,
     min_saturation: int = 55,
     min_value: int = 35,
+    top_padding_fraction: float | None = None,
 ) -> tuple[np.ndarray, tuple[int, int, int, int] | None, float, bool]:
     """Estimate a rectangular blue-PCB ROI from input image pixels only.
 
     Hue follows Pillow's HSV 0..255 convention. Implausible detections return
     a full-frame mask and valid=False, avoiding accidental defect exclusion.
-    Ground-truth masks are never used to generate the ROI.
+    Ground-truth masks are never used to generate the ROI. When
+    top_padding_fraction is supplied, it overrides only the top margin;
+    horizontal and bottom margins continue to use padding_fraction.
     """
     if not 0.0 <= padding_fraction <= 0.5:
         raise ValueError("ROI padding fraction must be between 0 and 0.5.")
+    if top_padding_fraction is not None and not 0.0 <= top_padding_fraction <= 0.8:
+        raise ValueError("ROI top padding fraction must be between 0 and 0.8.")
     if not (0 <= hue_min <= hue_max <= 255):
         raise ValueError("ROI hue bounds must satisfy 0 <= min <= max <= 255.")
     if not (0 <= min_saturation <= 255 and 0 <= min_value <= 255):
@@ -198,11 +203,16 @@ def detect_blue_pcb_roi(
         return np.ones((height, width), dtype=bool), None, blue_fraction, False
 
     pad_x = max(3, int(round(box_width * padding_fraction)))
-    pad_y = max(3, int(round(box_height * padding_fraction)))
+    pad_y_bottom = max(3, int(round(box_height * padding_fraction)))
+    pad_y_top = (
+        max(3, int(round(box_height * top_padding_fraction)))
+        if top_padding_fraction is not None
+        else pad_y_bottom
+    )
     x0 = max(0, left - pad_x)
-    y0 = max(0, top - pad_y)
+    y0 = max(0, top - pad_y_top)
     x1 = min(width, right + pad_x)
-    y1 = min(height, bottom + pad_y)
+    y1 = min(height, bottom + pad_y_bottom)
 
     roi_width, roi_height = x1 - x0, y1 - y0
     area_fraction = (roi_width * roi_height) / float(width * height)
@@ -258,12 +268,15 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", help="Defaults to runs/forgeguard-patchcore/<category>/diagnostics")
     parser.add_argument("--pcb-roi", action="store_true", help="Compare full-frame predictions with an image-only blue-PCB ROI heuristic (diagnostic only).")
-    parser.add_argument("--roi-padding", type=float, default=0.08, help="Padding fraction around detected blue-board bounding box.")
+    parser.add_argument("--roi-padding", type=float, default=0.08, help="Horizontal, left/right and bottom padding fraction around detected blue-board bounding box.")
+    parser.add_argument("--roi-top-padding", type=float, default=None, help="Optional asymmetric top padding fraction relative to raw blue-board bbox height (diagnostic only).")
     parser.add_argument("--roi-hue-min", type=int, default=125, help="Pillow HSV hue lower bound for blue PCB pixels.")
     parser.add_argument("--roi-hue-max", type=int, default=195, help="Pillow HSV hue upper bound for blue PCB pixels.")
     parser.add_argument("--roi-min-saturation", type=int, default=55, help="Minimum Pillow HSV saturation for blue PCB pixels.")
     parser.add_argument("--roi-min-value", type=int, default=35, help="Minimum Pillow HSV value for blue PCB pixels.")
     args = parser.parse_args()
+    if args.roi_top_padding is not None and not 0.0 <= args.roi_top_padding <= 0.8:
+        parser.error("--roi-top-padding must be between 0 and 0.8.")
     if args.pcb_roi and args.category.lower() != "pcb2":
         parser.error("--pcb-roi is an experimental blue-board heuristic intended only for the pcb2 category.")
 
@@ -410,6 +423,7 @@ def main() -> None:
                     hue_max=args.roi_hue_max,
                     min_saturation=args.roi_min_saturation,
                     min_value=args.roi_min_value,
+                    top_padding_fraction=args.roi_top_padding,
                 )
             else:
                 roi_mask = np.ones_like(truth, dtype=bool)
@@ -573,7 +587,8 @@ def main() -> None:
         "pcb_roi_enabled": bool(args.pcb_roi),
         "pcb_roi_detector": "Pillow HSV blue-pixel bounding box with morphological closing and configurable padding; derived only from original image pixels",
         "pcb_roi_parameters": {
-            "padding_fraction": args.roi_padding,
+            "padding_fraction_sides_and_bottom": args.roi_padding,
+            "top_padding_fraction": args.roi_top_padding,
             "pillow_hsv_hue_min": args.roi_hue_min,
             "pillow_hsv_hue_max": args.roi_hue_max,
             "min_saturation": args.roi_min_saturation,
