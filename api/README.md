@@ -531,3 +531,36 @@ python api/test_patchcore_foreground_audit.py
 ```
 
 This is validation-only diagnostic tooling. Do not tune the foreground segmentation from GT masks, modify annotations automatically, change model weights, or enable the mask in the live camera path based on this single case. Review the audit image and metrics first.
+
+
+#### PCB2 foreground expansion sensitivity sweep — 31 December 2026
+
+The focused boundary audit of `pcb2_009078.jpg` shows that the saved GrabCut foreground masks retain only 26.49%, 31.21%, 35.31%, and 38.83% of the 2,390 annotated defect pixels for the saved 7/15/21/28-pixel configurations respectively. The 28-pixel mask still excludes 1,462 defect pixels. Do not use those foreground masks as hard prediction filters based on this case.
+
+A validation-only 99-image expansion sweep is available at `api/audit_patchcore_foreground_expansion.py`. It starts from the saved 7-pixel foreground masks and applies additional native-resolution square max-filter expansions of 0, 7, 14, 21, 28, 42, 56, and 84 pixels (effective nominal expansion approximately 7 through 91 pixels). Every expanded mask is clipped to the independently reconstructed image-only asymmetric ROI (8% sides/bottom and 40% top). Annotations are loaded only after ROI reconstruction and mask expansion, for evaluation.
+
+The sweep enforces exactly 99 validation images by default (90 normal, 9 anomalous). It reports:
+- micro ground-truth defect-pixel coverage across all anomalous validation images;
+- minimum and mean per-anomaly coverage and the number of anomaly images below 99% coverage;
+- normal-image foreground area as a fraction of the ROI, to show how much background exclusion remains;
+- foreground area fraction across all 99 images;
+- per-image ROI coverage, foreground coverage, excluded defect pixels, mask dimensions and aspect-ratio warnings.
+
+Run from the repository root after the base 7-pixel foreground diagnostic has generated all 99 masks:
+
+```bash
+python api/audit_patchcore_foreground_expansion.py \
+  --dataset api/datasets/forgeguard-patchcore-data \
+  --category pcb2 \
+  --foreground-run runs/forgeguard-patchcore/pcb2/diagnostics-foreground \
+  --expansions 0 7 14 21 28 42 56 84 \
+  --expected-images 99
+```
+
+Outputs:
+- `runs/forgeguard-patchcore/pcb2/foreground-expansion-audit/foreground_expansion_summary.json`
+- `runs/forgeguard-patchcore/pcb2/foreground-expansion-audit/foreground_expansion_summary.csv`
+- `runs/forgeguard-patchcore/pcb2/foreground-expansion-audit/foreground_expansion_per_image.csv`
+- `runs/forgeguard-patchcore/pcb2/foreground-expansion-audit/foreground_expansion_anomaly_contact_sheet.jpg`
+
+This does not run PatchCore, generate new GrabCut masks, train, change the camera path, or read the held-out test split. Expansion is an exploratory square morphology operation. Do not select an expansion based on aggregate coverage alone: inspect the worst-case anomaly coverage and the normal-image foreground/ROI fractions. If near-complete annotation coverage requires retaining nearly the entire ROI, use the previously validated rectangular ROI as the safer baseline and keep GrabCut masks diagnostic-only.
