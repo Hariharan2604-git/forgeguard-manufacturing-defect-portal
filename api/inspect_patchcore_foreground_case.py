@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 
 DEFAULT_RUNS = {
@@ -78,6 +78,59 @@ def centroid_from_mask(mask: np.ndarray) -> tuple[float, float] | None:
     if xs.size == 0:
         return None
     return float(xs.mean()), float(ys.mean())
+
+
+def detect_asymmetric_blue_roi(
+    image: Image.Image,
+    *,
+    side_bottom_padding: float = 0.08,
+    top_padding: float = 0.40,
+    hue_min: int = 125,
+    hue_max: int = 195,
+    min_saturation: int = 55,
+    min_value: int = 35,
+) -> tuple[np.ndarray, tuple[int, int, int, int] | None, tuple[int, int, int, int] | None, float, bool]:
+    """Recreate the image-only blue-board ROI used by the PatchCore diagnostic."""
+    hsv = np.asarray(image.convert("HSV"), dtype=np.uint8)
+    blue = (
+        (hsv[:, :, 0] >= hue_min)
+        & (hsv[:, :, 0] <= hue_max)
+        & (hsv[:, :, 1] >= min_saturation)
+        & (hsv[:, :, 2] >= min_value)
+    )
+    height, width = blue.shape
+    blue_fraction = float(blue.mean())
+    binary = Image.fromarray(blue.astype(np.uint8) * 255, mode="L")
+    closed = binary.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9))
+    raw_bbox = closed.getbbox()
+    if raw_bbox is None:
+        return np.ones((height, width), dtype=bool), None, None, blue_fraction, False
+
+    left, top, right, bottom = raw_bbox
+    box_width, box_height = right - left, bottom - top
+    if box_width <= 0 or box_height <= 0:
+        return np.ones((height, width), dtype=bool), raw_bbox, None, blue_fraction, False
+
+    pad_x = max(3, int(round(box_width * side_bottom_padding)))
+    pad_bottom = max(3, int(round(box_height * side_bottom_padding)))
+    pad_top = max(3, int(round(box_height * top_padding)))
+    x0 = max(0, left - pad_x)
+    y0 = max(0, top - pad_top)
+    x1 = min(width, right + pad_x)
+    y1 = min(height, bottom + pad_bottom)
+    roi_width, roi_height = x1 - x0, y1 - y0
+    area_fraction = roi_width * roi_height / float(width * height)
+    aspect_ratio = roi_width / float(max(roi_height, 1))
+    valid = (
+        0.05 <= area_fraction <= 0.85
+        and 1.0 <= aspect_ratio <= 4.5
+        and blue_fraction >= 0.005
+    )
+    if not valid:
+        return np.ones((height, width), dtype=bool), raw_bbox, None, blue_fraction, False
+    roi = np.zeros((height, width), dtype=bool)
+    roi[y0:y1, x0:x1] = True
+    return roi, raw_bbox, (x0, y0, x1, y1), blue_fraction, True
 
 
 def bbox_area(box: tuple[int, int, int, int] | None) -> int:
@@ -162,6 +215,18 @@ def compare_masks(
 
     gt_bbox = bbox_from_mask(truth)
     foreground_bbox = bbox_from_mask(foreground)
+    raw_blue_bbox = geometry.get("raw_blue_bbox_xyxy")
+    roi_bbox = geometry.get("asymmetric_roi_bbox_xyxy")
+    gt_inside_raw_blue_bbox = 0
+    gt_inside_roi = 0
+    if raw_blue_bbox is not None:
+        raw_box_mask = np.zeros_like(truth, dtype=bool)
+        raw_box_mask[raw_blue_bbox[1]:raw_blue_bbox[3], raw_blue_bbox[0]:raw_blue_bbox[2]] = True
+        gt_inside_raw_blue_bbox = int(np.logical_and(truth, raw_box_mask).sum())
+    if roi_bbox is not None:
+        roi_box_mask = np.zeros_like(truth, dtype=bool)
+        roi_box_mask[roi_bbox[1]:roi_bbox[3], roi_bbox[0]:roi_bbox[2]] = True
+        gt_inside_roi = int(np.logical_and(truth, roi_box_mask).sum())
     gt_centroid = centroid_from_mask(truth)
     foreground_centroid = centroid_from_mask(foreground)
     centroid_distance = (
@@ -186,6 +251,30 @@ def compare_masks(
         "mask_iou": float(intersection / union) if union else 0.0,
         "gt_bbox_xyxy": list(gt_bbox) if gt_bbox else None,
         "foreground_bbox_xyxy": list(foreground_bbox) if foreground_bbox else None,
+        "gt_inside_raw_blue_bbox_pixels": gt_inside_raw_blue_bbox,
+        "gt_outside_raw_blue_bbox_pixels": gt_pixels - gt_inside_raw_blue_bbox,
+        "gt_raw_blue_bbox_coverage": float(gt_inside_raw_blue_bbox / gt_pixels) if gt_pixels else None,
+        "gt_inside_asymmetric_roi_pixels": gt_inside_roi,
+        "gt_outside_asymmetric_roi_pixels": gt_pixels - gt_inside_roi,
+        "gt_asymmetric_roi_coverage": float(gt_inside_roi / gt_pixels) if gt_pixels else None,
+        "gt_bbox_top_extension_beyond_raw_blue_px": (
+            max(0, raw_blue_bbox[1] - gt_bbox[1])
+            if raw_blue_bbox is not None and gt_bbox is not None else None
+        ),
+        "gt_bbox_left_extension_beyond_raw_blue_px": (
+            max(0, raw_blue_bbox[0] - gt_bbox[0])
+            if raw_blue_bbox is not None and gt_bbox is not None else None
+        ),
+        "gt_bbox_right_extension_beyond_raw_blue_px": (
+            max(0, gt_bbox[2] - raw_blue_bbox[2])
+            if raw_blue_bbox is not None and gt_bbox is not None else None
+        ),
+        "gt_bbox_bottom_extension_beyond_raw_blue_px": (
+            max(0, gt_bbox[3] - raw_blue_bbox[3])
+            if raw_blue_bbox is not None and gt_bbox is not None else None
+        ),
+        "raw_blue_bbox_xyxy": list(raw_blue_bbox) if raw_blue_bbox else None,
+        "asymmetric_roi_bbox_xyxy": list(roi_bbox) if roi_bbox else None,
         "gt_bbox_area": bbox_area(gt_bbox),
         "foreground_bbox_area": bbox_area(foreground_bbox),
         "bbox_iou": bbox_iou(gt_bbox, foreground_bbox),
@@ -248,6 +337,21 @@ def overlay_gt_coverage(
     return Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), mode="RGB")
 
 
+def draw_image_geometry(
+    image: Image.Image,
+    raw_blue_bbox: tuple[int, int, int, int] | None,
+    roi_bbox: tuple[int, int, int, int] | None,
+) -> Image.Image:
+    output = image.convert("RGB").copy()
+    draw = ImageDraw.Draw(output)
+    width = max(2, output.width // 500)
+    if raw_blue_bbox is not None:
+        draw.rectangle(raw_blue_bbox, outline=(255, 190, 35), width=width)
+    if roi_bbox is not None:
+        draw.rectangle(roi_bbox, outline=(35, 225, 135), width=width + 1)
+    return output
+
+
 def draw_bboxes(
     image: Image.Image,
     truth_bbox: tuple[int, int, int, int] | None,
@@ -270,8 +374,10 @@ def render_contact_sheet(
     metrics: list[dict[str, Any]],
     output_path: Path,
 ) -> None:
+    raw_box = metrics[0].get("raw_blue_bbox_xyxy") if metrics else None
+    roi_box = metrics[0].get("asymmetric_roi_bbox_xyxy") if metrics else None
     panels: list[tuple[Image.Image, str]] = [
-        (image, "ORIGINAL IMAGE"),
+        (draw_image_geometry(image, raw_box, roi_box), "ORIGINAL: RAW BLUE BBOX + PADDED ROI"),
         (overlay_mask(image, truth, (255, 190, 35)), "GROUND TRUTH (YELLOW)"),
     ]
     for label, mask in foregrounds.items():
@@ -409,6 +515,16 @@ def main() -> None:
         image = source.convert("RGB")
     target_size = image.size
     truth, truth_geometry = load_binary_mask(truth_path, target_size)
+    roi_mask, raw_blue_bbox, roi_bbox, blue_fraction, roi_valid = detect_asymmetric_blue_roi(image)
+    roi_geometry = {
+        "raw_blue_bbox_xyxy": list(raw_blue_bbox) if raw_blue_bbox else None,
+        "asymmetric_roi_bbox_xyxy": list(roi_bbox) if roi_bbox else None,
+        "asymmetric_roi_valid": bool(roi_valid),
+        "blue_pixel_fraction": float(blue_fraction),
+        "asymmetric_roi_area_fraction": float(roi_mask.mean()),
+    }
+    roi_gt_inside = int(np.logical_and(truth, roi_mask).sum())
+    roi_gt_coverage = roi_gt_inside / float(truth.sum()) if truth.any() else None
 
     foregrounds: dict[str, np.ndarray] = {}
     metrics: list[dict[str, Any]] = []
@@ -422,7 +538,9 @@ def main() -> None:
             )
         foreground, geometry = load_binary_mask(mask_path, target_size)
         foregrounds[label] = foreground
-        metrics.append(compare_masks(truth, foreground, geometry, label))
+        metrics.append(compare_masks(
+            truth, foreground, {**geometry, **roi_geometry}, label
+        ))
 
     output_path = Path(args.output).expanduser().resolve()
     json_path = output_path.with_suffix(".json")
@@ -441,6 +559,12 @@ def main() -> None:
         "ground_truth_bbox_xyxy": (
             list(bbox_from_mask(truth)) if bbox_from_mask(truth) else None
         ),
+        "image_derived_roi": {
+            **roi_geometry,
+            "gt_inside_roi_pixels": roi_gt_inside,
+            "gt_outside_roi_pixels": int(truth.sum()) - roi_gt_inside,
+            "gt_coverage": roi_gt_coverage,
+        },
         "foreground_runs": metrics,
         "interpretation_note": (
             "Ground truth is used only for post-hoc coverage/alignment diagnostics. "
@@ -471,16 +595,21 @@ def main() -> None:
     print("Ground-truth aspect-ratio warning:", truth_geometry["aspect_ratio_warning"])
     print("Ground-truth pixels:", int(truth.sum()))
     print("Ground-truth bbox xyxy:", bbox_from_mask(truth))
+    print("Raw blue bbox xyxy:", raw_blue_bbox)
+    print("Asymmetric ROI bbox xyxy:", roi_bbox)
+    print("Asymmetric ROI valid:", roi_valid)
+    print("Ground-truth coverage inside asymmetric ROI:", roi_gt_coverage)
     for row in metrics:
         print(
-            "dilation={dilation}px coverage={coverage:.2%} inside={inside} outside={outside} "
-            "mask_iou={iou:.5f} bbox_iou={bbox_iou:.5f} bbox_gap={bbox_gap} "
-            "excluded_gt_mean_distance={distance} fg_pixels={fg} fg_size_match={size_match}".format(
+            "dilation={dilation}px coverage={coverage:.2%} outside={outside} "
+            "raw_blue_coverage={raw_coverage:.2%} roi_coverage={roi_coverage:.2%} "
+            "bbox_iou={bbox_iou:.5f} bbox_gap={bbox_gap} excluded_gt_mean_distance={distance} "
+            "fg_pixels={fg} fg_size_match={size_match}".format(
                 dilation=row["dilation"],
                 coverage=row["gt_foreground_coverage"] or 0.0,
-                inside=row["gt_inside_foreground_pixels"],
                 outside=row["gt_outside_foreground_pixels"],
-                iou=row["mask_iou"],
+                raw_coverage=row["gt_raw_blue_bbox_coverage"] or 0.0,
+                roi_coverage=row["gt_asymmetric_roi_coverage"] or 0.0,
                 bbox_iou=row["bbox_iou"],
                 bbox_gap=row["bbox_gap_pixels"],
                 distance=row["excluded_gt_mean_distance_to_foreground"],
