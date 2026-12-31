@@ -24,6 +24,7 @@ from anomalib.models import Patchcore
 
 from patchcore_metrics import build_patchcore_evaluator
 from pcb_foreground import detect_pcb_foreground
+from audit_patchcore_foreground_expansion import expand_mask
 
 
 def to_numpy(value: Any) -> np.ndarray | None:
@@ -257,6 +258,152 @@ def f1_from_counts(tp: int, fp: int, fn: int) -> float:
     return float(2 * tp / denominator) if denominator else 0.0
 
 
+def evaluate_foreground_expansions(
+    records: list[dict[str, Any]],
+    radii: list[int],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Evaluate expanded image-only foreground masks against fixed model masks.
+
+    The model's default post-processor predictions and validation annotations are
+    unchanged. Only the spatial mask used to filter those predictions is expanded.
+    """
+    summary_rows: list[dict[str, Any]] = []
+    per_image_rows: list[dict[str, Any]] = []
+
+    roi_tp = sum(row["default_roi_tp"] for row in records)
+    roi_fp = sum(row["default_roi_fp"] for row in records)
+    roi_fn = sum(row["default_roi_fn"] for row in records)
+    roi_f1 = f1_from_counts(roi_tp, roi_fp, roi_fn)
+
+    base_tp = sum(row["default_foreground_tp"] for row in records)
+    base_fp = sum(row["default_foreground_fp"] for row in records)
+    base_fn = sum(row["default_foreground_fn"] for row in records)
+    base_f1 = f1_from_counts(base_tp, base_fp, base_fn)
+
+    roi_normal_fp = sum(
+        row["default_roi_fp"] for row in records if row["label"] == "normal"
+    )
+
+    for radius in sorted(radii):
+        total_tp = total_fp = total_fn = 0
+        normal_fp = anomaly_fp = 0
+        gt_total = gt_retained = 0
+        anomaly_coverages: list[float] = []
+        normal_fg_roi: list[float] = []
+        normal_images_with_fp = 0
+        anomaly_images_with_tp = 0
+
+        for row in records:
+            expanded = expand_mask(
+                row["foreground_mask"], radius, row["roi_mask"]
+            )
+            filtered_prediction = row["default_mask"] & expanded
+            tp, fp, fn, tn = binary_counts(filtered_prediction, row["truth"])
+            total_tp += tp
+            total_fp += fp
+            total_fn += fn
+
+            gt_pixels = int(row["truth"].sum())
+            retained_gt = int(np.logical_and(row["truth"], expanded).sum())
+            if row["label"] == "anomaly":
+                gt_total += gt_pixels
+                gt_retained += retained_gt
+                if gt_pixels:
+                    anomaly_coverages.append(retained_gt / float(gt_pixels))
+                anomaly_fp += fp
+                if tp > 0:
+                    anomaly_images_with_tp += 1
+            else:
+                normal_fp += fp
+                roi_pixels = int(row["roi_mask"].sum())
+                normal_fg_roi.append(
+                    float(expanded.sum() / roi_pixels) if roi_pixels else 1.0
+                )
+                if fp > 0:
+                    normal_images_with_fp += 1
+
+            per_image_rows.append({
+                "expansion_px": radius,
+                "filename": row["filename"],
+                "label": row["label"],
+                "gt_pixels": gt_pixels,
+                "gt_retained_by_expanded_foreground": retained_gt,
+                "gt_foreground_coverage": (
+                    float(retained_gt / gt_pixels) if gt_pixels else ""
+                ),
+                "foreground_pixels": int(expanded.sum()),
+                "foreground_fraction_of_roi": (
+                    float(expanded.sum() / row["roi_mask"].sum())
+                    if row["roi_mask"].sum() else 1.0
+                ),
+                "prediction_tp": tp,
+                "prediction_fp": fp,
+                "prediction_fn": fn,
+                "prediction_tn": tn,
+                "prediction_pixel_f1": f1_from_counts(tp, fp, fn),
+            })
+
+        normal_fp_suppressed = roi_normal_fp - normal_fp
+        summary_rows.append({
+            "additional_expansion_px": radius,
+            "effective_nominal_expansion_px": (
+                radius + int(records[0]["foreground_stats"].get("dilation_px", 0))
+                if records else radius
+            ),
+            "images": len(records),
+            "normal_images": sum(row["label"] == "normal" for row in records),
+            "anomaly_images": sum(row["label"] == "anomaly" for row in records),
+            "prediction_tp": total_tp,
+            "prediction_fp": total_fp,
+            "prediction_fn": total_fn,
+            "prediction_pixel_f1": f1_from_counts(total_tp, total_fp, total_fn),
+            "prediction_precision": (
+                float(total_tp / (total_tp + total_fp))
+                if total_tp + total_fp else 0.0
+            ),
+            "prediction_recall": (
+                float(total_tp / (total_tp + total_fn))
+                if total_tp + total_fn else 0.0
+            ),
+            "normal_prediction_fp": normal_fp,
+            "anomalous_prediction_fp": anomaly_fp,
+            "normal_fp_suppressed_vs_roi": normal_fp_suppressed,
+            "normal_fp_suppression_rate_vs_roi": (
+                float(normal_fp_suppressed / roi_normal_fp)
+                if roi_normal_fp else None
+            ),
+            "normal_images_with_any_fp": normal_images_with_fp,
+            "anomaly_images_with_any_tp": anomaly_images_with_tp,
+            "anomaly_gt_pixels": gt_total,
+            "anomaly_gt_retained_by_foreground": gt_retained,
+            "anomaly_gt_foreground_coverage_micro": (
+                float(gt_retained / gt_total) if gt_total else None
+            ),
+            "anomaly_gt_foreground_coverage_min": (
+                min(anomaly_coverages) if anomaly_coverages else None
+            ),
+            "anomaly_gt_foreground_coverage_mean": (
+                float(np.mean(anomaly_coverages)) if anomaly_coverages else None
+            ),
+            "normal_mean_foreground_fraction_of_roi": (
+                float(np.mean(normal_fg_roi)) if normal_fg_roi else None
+            ),
+            "normal_median_foreground_fraction_of_roi": (
+                float(np.median(normal_fg_roi)) if normal_fg_roi else None
+            ),
+            "roi_default_prediction_pixel_f1_baseline": roi_f1,
+            "saved_foreground_prediction_pixel_f1_baseline": base_f1,
+            "delta_pixel_f1_vs_roi": (
+                f1_from_counts(total_tp, total_fp, total_fn) - roi_f1
+            ),
+            "delta_pixel_f1_vs_saved_foreground": (
+                f1_from_counts(total_tp, total_fp, total_fn) - base_f1
+            ),
+        })
+
+    return summary_rows, per_image_rows
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Visualize PatchCore validation heatmaps and diagnose mask thresholds.")
     parser.add_argument("--dataset", default="api/datasets/forgeguard-patchcore-data")
@@ -279,6 +426,17 @@ def main() -> None:
     parser.add_argument("--foreground-max-dimension", type=int, default=640, help="Longest image dimension used for GrabCut; mask is resized back to native resolution.")
     parser.add_argument("--foreground-dilation-px", type=int, default=7, help="Safety dilation radius in native-resolution pixels.")
     parser.add_argument("--grabcut-iterations", type=int, default=5, help="Number of GrabCut refinement iterations.")
+    parser.add_argument(
+        "--foreground-expansions",
+        nargs="+",
+        type=int,
+        default=None,
+        help=(
+            "Optional additional native-resolution elliptical expansion radii to evaluate "
+            "against the model's default prediction masks on validation only. Requires "
+            "--pcb-foreground and --pcb-roi; include 0 as the saved-mask baseline."
+        ),
+    )
     args = parser.parse_args()
     if args.roi_top_padding is not None and not 0.0 <= args.roi_top_padding <= 0.8:
         parser.error("--roi-top-padding must be between 0 and 0.8.")
@@ -290,6 +448,15 @@ def main() -> None:
         parser.error("--pcb-foreground is currently an experimental PCB2-only diagnostic.")
     if args.pcb_roi and args.category.lower() != "pcb2":
         parser.error("--pcb-roi is an experimental blue-board heuristic intended only for the pcb2 category.")
+    if args.foreground_expansions is not None:
+        if not args.pcb_foreground or not args.pcb_roi:
+            parser.error("--foreground-expansions requires both --pcb-foreground and --pcb-roi.")
+        if 0 not in args.foreground_expansions:
+            parser.error("--foreground-expansions must include 0 as the saved-mask baseline.")
+        if any(value < 0 or value > 160 for value in args.foreground_expansions):
+            parser.error("--foreground-expansions values must be between 0 and 160.")
+        if len(set(args.foreground_expansions)) != len(args.foreground_expansions):
+            parser.error("--foreground-expansions values must be unique.")
 
     root = Path(args.dataset).expanduser().resolve()
     category_root = root / args.category
@@ -678,6 +845,42 @@ def main() -> None:
     ])
     quantiles = np.linspace(0.50, 0.9999, 50)
     thresholds = sorted({float(np.quantile(finite_values, q)) for q in quantiles})
+
+    foreground_expansion_summary: list[dict[str, Any]] = []
+    foreground_expansion_per_image: list[dict[str, Any]] = []
+    if args.foreground_expansions is not None:
+        foreground_expansion_summary, foreground_expansion_per_image = (
+            evaluate_foreground_expansions(records, args.foreground_expansions)
+        )
+        expansion_dir = output / "foreground_expansion_prediction_audit"
+        expansion_dir.mkdir(parents=True, exist_ok=True)
+        with (expansion_dir / "summary.json").open("w", encoding="utf-8") as stream:
+            json.dump({
+                "category": args.category,
+                "split": "val",
+                "checkpoint": str(checkpoint),
+                "method": (
+                    "Anomalib default post-processor binary predictions filtered by "
+                    "image-only GrabCut foreground masks expanded by OpenCV elliptical "
+                    "dilation and clipped to the image-only PCB ROI."
+                ),
+                "expansion_summary": foreground_expansion_summary,
+                "warning": (
+                    "Validation-only diagnostic. Do not treat this result as unbiased "
+                    "test performance or deploy the selected radius without independent evaluation."
+                ),
+            }, stream, indent=2)
+        if foreground_expansion_per_image:
+            with (expansion_dir / "per_image.csv").open(
+                "w", encoding="utf-8", newline=""
+            ) as stream:
+                import csv
+                writer = csv.DictWriter(
+                    stream, fieldnames=list(foreground_expansion_per_image[0].keys())
+                )
+                writer.writeheader()
+                writer.writerows(foreground_expansion_per_image)
+
     # Use one robust score range for every map in this category's contact sheets.
     heatmap_range = (
         float(np.quantile(finite_values, 0.01)),
@@ -888,7 +1091,8 @@ def main() -> None:
             max(sweep, key=lambda item: item.get("foreground_pixel_f1", -1.0))
             if args.pcb_foreground and sweep else None
         ),
-        "warning": "Threshold sweep is computed on the same validation split and is exploratory only. Do not report its best F1 as unbiased test performance or deploy the selected threshold without a separate calibration/held-out evaluation.",
+        "foreground_expansions_on_validation_only": foreground_expansion_summary or None,
+        "warning": "Threshold sweep and foreground expansion evaluation are computed on the same validation split and are exploratory only. Do not report validation metrics as unbiased test performance or deploy a selected expansion without separate calibration/held-out evaluation.",
     }
     with (output / "threshold_diagnostics.json").open("w", encoding="utf-8") as stream:
         json.dump(summary, stream, indent=2)
@@ -1169,6 +1373,31 @@ def main() -> None:
         print("PCB foreground normal false-positive pixels:", foreground_normal_fp)
         print("PCB foreground normal FP suppressed vs ROI:", foreground_normal_fp_suppressed)
         print("PCB foreground masks:", output / "foreground_masks")
+    if foreground_expansion_summary:
+        print("\\nFOREGROUND EXPANSION × PATCHCORE DEFAULT-PREDICTION AUDIT (VALIDATION ONLY)")
+        for row in foreground_expansion_summary:
+            print(
+                "extra={extra}px effective~{effective}px F1={f1:.6f} "
+                "P={precision:.6f} R={recall:.6f} TP/FP/FN={tp}/{fp}/{fn} "
+                "normal_FP={normal_fp} normal_FP_suppressed={suppressed} "
+                "GT_coverage={coverage:.2%} min_GT_coverage={min_coverage:.2%} "
+                "normal_FG/ROI={normal_fg:.2%}".format(
+                    extra=row["additional_expansion_px"],
+                    effective=row["effective_nominal_expansion_px"],
+                    f1=row["prediction_pixel_f1"],
+                    precision=row["prediction_precision"],
+                    recall=row["prediction_recall"],
+                    tp=row["prediction_tp"],
+                    fp=row["prediction_fp"],
+                    fn=row["prediction_fn"],
+                    normal_fp=row["normal_prediction_fp"],
+                    suppressed=row["normal_fp_suppressed_vs_roi"],
+                    coverage=row["anomaly_gt_foreground_coverage_micro"] or 0.0,
+                    min_coverage=row["anomaly_gt_foreground_coverage_min"] or 0.0,
+                    normal_fg=row["normal_mean_foreground_fraction_of_roi"] or 0.0,
+                )
+            )
+        print("Expansion prediction audit:", output / "foreground_expansion_prediction_audit")
     print("Shared heatmap score range (q01 to q995):", heatmap_range)
     print("Threshold sweep: bilinear native-resolution scores, 50 quantiles")
     print("\nVALIDATION-ONLY RAW MAP THRESHOLD SWEEP")
