@@ -103,14 +103,14 @@ def markdown_report(report: dict[str, Any], cases: list[dict[str, Any]]) -> str:
         "",
         "## Operating-point summary",
         "",
-        "| Path | Target FPR | Held-out normal FPR | Normal image alarm | Anomaly P / R / F1 | Combined P / R / F1 |",
+        "| Path | Target normal FPR | Held-out normal FPR | Normal image alarm | Anomaly P / R / F1 | Combined P / R / F1 |",
         "|---|---:|---:|---:|---:|---:|",
     ]
     for row in report.get("summary", []):
         lines.append(
             "| {} | {} | {} | {} | {} / {} / {} | {} / {} / {} |".format(
                 row.get("path", "n/a"),
-                _fmt(row.get("target_normal_pixel_fpr"), 3),
+                _fmt(float(row.get("target_normal_pixel_fpr", 0.0)) * 100.0, 3) + "%",
                 _fmt(row.get("held_out_normal_pixel_fpr_within_mask_mean"), 4),
                 _fmt(row.get("held_out_normal_image_false_alarm_rate_mean"), 3),
                 _fmt(row.get("anomaly_pixel_precision_mean"), 4),
