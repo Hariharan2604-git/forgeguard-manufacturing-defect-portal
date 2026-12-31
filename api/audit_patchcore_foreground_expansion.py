@@ -2,7 +2,7 @@
 """Validation-only sweep of saved PCB foreground masks with conservative expansion.
 
 The saved foreground mask is generated from the image only. This tool expands
-that saved mask by fixed native-resolution square structuring elements, clips
+that saved mask by fixed native-resolution elliptical morphology, clips
 it to the independently image-derived asymmetric PCB ROI, and only then reads
 validation annotations to score coverage. It does not run PatchCore, retrain,
 or read the held-out test split.
