@@ -1068,3 +1068,31 @@ The prediction audit is written to `runs/forgeguard-patchcore/pcb2/diagnostics-f
 The experiment also writes the ordinary PatchCore diagnostic reports and contact sheets under the output directory. It reads only train/good for the PatchCore memory bank and the 99 validation images (90 normal, 9 anomalous); it does not read the held-out test split or update model weights.
 
 Decision rule: compare every expansion with both the ROI-only prediction baseline and the saved 7-pixel foreground baseline. Do not select +56 px merely because annotation coverage reaches 100%. It is useful only if the fixed model predictions achieve an acceptable F1/recall trade-off while still suppressing meaningful normal-image false positives. The sweep is validation-only and must not be presented as unbiased test performance or connected to the live camera path.
+
+
+#### PCB2 score-separation report — 31 December 2026
+
+The corrected native-resolution 50-quantile threshold sweep reported the following best validation-only operating point at threshold 0.3858955359:
+- Full-frame: pixel F1 0.0352131, precision 0.0180142, recall 0.7779751.
+- Rectangular ROI: pixel F1 0.0553183, precision 0.0286787, recall 0.7779751.
+- GrabCut foreground: pixel F1 0.0683344, precision 0.0357367, recall 0.7779751.
+
+The selected threshold was the same across all three metrics in this 50-candidate sweep. The ROI and foreground paths reduce false-positive pixels without changing recall at that selected score threshold, but precision remains very low. These numbers are not comparable to the separate fixed-Anomalib-postprocessor experiment unless the thresholding method is held constant.
+
+A report utility, `api/analyze_patchcore_score_separation.py`, reads the existing `score_separation_by_image.csv` and `per_image.csv` outputs without model inference. It summarizes:
+- maximum pixel anomaly-map score distributions for normal and anomalous images (its pairwise AUC is explicitly not Anomalib's image-level `pred_score` AUROC);
+- normal-image ROI score-tail percentiles;
+- annotated defect-pixel score percentiles per anomalous image;
+- the fraction of annotated defect pixels above the same image's non-defect ROI p95/p99 scores;
+- anomalous cases with weakest score separation and normal images with the highest ROI false-positive counts.
+
+Run:
+
+```bash
+python api/analyze_patchcore_score_separation.py \
+  --diagnostics-dir runs/forgeguard-patchcore/pcb2/diagnostics-foreground-expansion-prediction
+```
+
+The report is written to `score_separation_report/score_separation_report.json` and `score_separation_report.md` inside that diagnostics directory. This is a read-only summary of existing validation CSVs; no model is loaded, no training/inference is performed, and the held-out test split is not accessed.
+
+Tests are in `api/test_patchcore_score_separation.py`. The report is investigative only. It does not select or approve a deployment threshold. In particular, a low fraction of defect pixels above the same-image non-defect score tail would indicate weak local ranking/separation, while strong separation accompanied by poor thresholded F1 would point toward a threshold/post-processing mismatch. Review individual cases before deciding which issue dominates.
