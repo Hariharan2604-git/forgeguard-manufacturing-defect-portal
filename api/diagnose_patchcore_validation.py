@@ -25,6 +25,7 @@ from anomalib.models import Patchcore
 from patchcore_metrics import build_patchcore_evaluator
 from pcb_foreground import detect_pcb_foreground
 from audit_patchcore_foreground_expansion import expand_mask
+from patchcore_normal_calibration import run_normal_only_calibration
 
 
 def to_numpy(value: Any) -> np.ndarray | None:
@@ -437,6 +438,25 @@ def main() -> None:
             "--pcb-foreground and --pcb-roi; include 0 as the saved-mask baseline."
         ),
     )
+    parser.add_argument(
+        "--normal-calibration-target-fprs",
+        nargs="+",
+        type=float,
+        default=None,
+        help="Optional normal-only cross-validated target pixel FPRs, e.g. 0.001 0.0025 0.005 0.01.",
+    )
+    parser.add_argument(
+        "--normal-calibration-folds",
+        type=int,
+        default=5,
+        help="Number of folds for normal-only calibration/evaluation (default: 5).",
+    )
+    parser.add_argument(
+        "--normal-calibration-samples-per-image",
+        type=int,
+        default=100000,
+        help="Maximum deterministic score pixels sampled from each calibration normal image.",
+    )
     args = parser.parse_args()
     if args.roi_top_padding is not None and not 0.0 <= args.roi_top_padding <= 0.8:
         parser.error("--roi-top-padding must be between 0 and 0.8.")
@@ -457,6 +477,17 @@ def main() -> None:
             parser.error("--foreground-expansions values must be between 0 and 160.")
         if len(set(args.foreground_expansions)) != len(args.foreground_expansions):
             parser.error("--foreground-expansions values must be unique.")
+    if args.normal_calibration_target_fprs is not None:
+        if not args.pcb_roi or not args.pcb_foreground:
+            parser.error("--normal-calibration-target-fprs requires both --pcb-roi and --pcb-foreground.")
+        if not 2 <= args.normal_calibration_folds <= 90:
+            parser.error("--normal-calibration-folds must be between 2 and 90.")
+        if args.normal_calibration_samples_per_image < 1000:
+            parser.error("--normal-calibration-samples-per-image must be >= 1000.")
+        if any(not 0.0 < value < 1.0 for value in args.normal_calibration_target_fprs):
+            parser.error("normal calibration target FPRs must be strictly between 0 and 1.")
+        if len(set(args.normal_calibration_target_fprs)) != len(args.normal_calibration_target_fprs):
+            parser.error("normal calibration target FPRs must be unique.")
 
     root = Path(args.dataset).expanduser().resolve()
     category_root = root / args.category
@@ -846,6 +877,40 @@ def main() -> None:
     quantiles = np.linspace(0.50, 0.9999, 50)
     thresholds = sorted({float(np.quantile(finite_values, q)) for q in quantiles})
 
+    normal_calibration_report: dict[str, Any] | None = None
+    if args.normal_calibration_target_fprs is not None:
+        normal_calibration_report = run_normal_only_calibration(
+            records,
+            target_fprs=args.normal_calibration_target_fprs,
+            folds=args.normal_calibration_folds,
+            seed=args.seed,
+            max_samples_per_image=args.normal_calibration_samples_per_image,
+        )
+        calibration_dir = output / "normal_only_threshold_calibration"
+        calibration_dir.mkdir(parents=True, exist_ok=True)
+        with (calibration_dir / "summary.json").open("w", encoding="utf-8") as stream:
+            json.dump(normal_calibration_report, stream, indent=2)
+        import csv
+        summary_rows = normal_calibration_report["summary"]
+        if summary_rows:
+            with (calibration_dir / "summary.csv").open(
+                "w", encoding="utf-8", newline=""
+            ) as stream:
+                writer = csv.DictWriter(stream, fieldnames=list(summary_rows[0].keys()))
+                writer.writeheader()
+                writer.writerows(summary_rows)
+        fold_rows = [
+            {key: value for key, value in row.items() if key != "anomaly_per_image"}
+            for row in normal_calibration_report["fold_results"]
+        ]
+        if fold_rows:
+            with (calibration_dir / "fold_results.csv").open(
+                "w", encoding="utf-8", newline=""
+            ) as stream:
+                writer = csv.DictWriter(stream, fieldnames=list(fold_rows[0].keys()))
+                writer.writeheader()
+                writer.writerows(fold_rows)
+
     foreground_expansion_summary: list[dict[str, Any]] = []
     foreground_expansion_per_image: list[dict[str, Any]] = []
     if args.foreground_expansions is not None:
@@ -1092,7 +1157,10 @@ def main() -> None:
             if args.pcb_foreground and sweep else None
         ),
         "foreground_expansions_on_validation_only": foreground_expansion_summary or None,
-        "warning": "Threshold sweep and foreground expansion evaluation are computed on the same validation split and are exploratory only. Do not report validation metrics as unbiased test performance or deploy a selected expansion without separate calibration/held-out evaluation.",
+        "normal_only_threshold_calibration_on_validation_only": (
+            normal_calibration_report["summary"] if normal_calibration_report else None
+        ),
+        "warning": "Threshold sweeps, foreground expansion evaluation, and normal-only cross-validation are validation diagnostics only. They are not independent test performance and must not be deployed without a separate frozen calibration/held-out evaluation.",
     }
     with (output / "threshold_diagnostics.json").open("w", encoding="utf-8") as stream:
         json.dump(summary, stream, indent=2)
@@ -1373,6 +1441,26 @@ def main() -> None:
         print("PCB foreground normal false-positive pixels:", foreground_normal_fp)
         print("PCB foreground normal FP suppressed vs ROI:", foreground_normal_fp_suppressed)
         print("PCB foreground masks:", output / "foreground_masks")
+    if normal_calibration_report:
+        print("\nNORMAL-ONLY CROSS-VALIDATED THRESHOLD CALIBRATION (VALIDATION ONLY)")
+        for row in normal_calibration_report["summary"]:
+            print(
+                "path={path} target_normal_FPR={target:.3%} threshold={threshold:.6f} "
+                "heldout_normal_FPR={normal_fpr:.3%} normal_image_alarm={normal_alarm:.1%} "
+                "anomaly_P/R/F1={precision:.3%}/{recall:.3%}/{f1:.4f} "
+                "worst_anomaly_recall={worst:.3%}".format(
+                    path=row["path"],
+                    target=row["target_normal_pixel_fpr"],
+                    threshold=row["threshold_from_normal_only_mean"],
+                    normal_fpr=row["held_out_normal_pixel_fpr_within_mask_mean"],
+                    normal_alarm=row["held_out_normal_image_false_alarm_rate_mean"],
+                    precision=row["anomaly_pixel_precision_mean"],
+                    recall=row["anomaly_pixel_recall_micro_mean"],
+                    f1=row["anomaly_pixel_f1_micro_mean"],
+                    worst=row["anomaly_pixel_recall_min_mean"],
+                )
+            )
+        print("Normal-only calibration reports:", output / "normal_only_threshold_calibration")
     if foreground_expansion_summary:
         print("\nFOREGROUND EXPANSION × PATCHCORE DEFAULT-PREDICTION AUDIT (VALIDATION ONLY)")
         for row in foreground_expansion_summary:
