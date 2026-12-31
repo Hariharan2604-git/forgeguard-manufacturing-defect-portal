@@ -636,10 +636,29 @@ def main() -> None:
     foreground_gt_coverage_micro = (
         foreground_gt_inside_total / float(foreground_gt_total)
     ) if foreground_gt_total else None
+    foreground_invalid_anomaly_count = (
+        len(anomaly_rows) - len(foreground_anomaly_rows)
+        if args.pcb_foreground else 0
+    )
     foreground_mean_area = (
         float(np.mean([row["foreground_area_fraction"] for row in records]))
         if args.pcb_foreground and records else None
     )
+    foreground_mean_valid_area = (
+        float(np.mean([
+            row["foreground_area_fraction"] for row in records
+            if row["foreground_valid"]
+        ]))
+        if foreground_valid_count else None
+    )
+    foreground_fallback_reasons: dict[str, int] = {}
+    if args.pcb_foreground:
+        for row in records:
+            if row["foreground_fallback"]:
+                reason = row["foreground_fallback_reason"] or "unspecified"
+                foreground_fallback_reasons[reason] = (
+                    foreground_fallback_reasons.get(reason, 0) + 1
+                )
     foreground_normal_fp = sum(row["default_foreground_fp"] for row in normal_rows)
     foreground_anomaly_fp = sum(row["default_foreground_fp"] for row in anomaly_rows)
     foreground_normal_fp_suppressed = sum(
@@ -832,7 +851,11 @@ def main() -> None:
         } if args.pcb_foreground else None,
         "pcb_foreground_valid_masks": foreground_valid_count if args.pcb_foreground else None,
         "pcb_foreground_fallback_masks": foreground_fallback_count if args.pcb_foreground else None,
-        "pcb_foreground_mean_area_fraction": foreground_mean_area if args.pcb_foreground else None,
+        "pcb_foreground_fallback_reasons": foreground_fallback_reasons if args.pcb_foreground else None,
+        "pcb_foreground_valid_anomaly_images": len(foreground_anomaly_rows) if args.pcb_foreground else None,
+        "pcb_foreground_invalid_anomaly_images": foreground_invalid_anomaly_count if args.pcb_foreground else None,
+        "pcb_foreground_mean_area_fraction_all_images": foreground_mean_area if args.pcb_foreground else None,
+        "pcb_foreground_mean_area_fraction_valid_masks": foreground_mean_valid_area if args.pcb_foreground else None,
         "pcb_foreground_ground_truth_coverage_micro_valid_anomalies": (
             foreground_gt_coverage_micro if args.pcb_foreground else None
         ),
@@ -1135,7 +1158,11 @@ def main() -> None:
     if args.pcb_foreground:
         print("PCB foreground valid masks:", foreground_valid_count, "/", len(records))
         print("PCB foreground safety fallbacks:", foreground_fallback_count)
-        print("PCB foreground mean area fraction:", foreground_mean_area)
+        print("PCB foreground fallback reasons:", foreground_fallback_reasons)
+        print("PCB foreground mean area fraction (all images):", foreground_mean_area)
+        print("PCB foreground mean area fraction (valid masks):", foreground_mean_valid_area)
+        print("PCB foreground valid anomalous images:", len(foreground_anomaly_rows), "/", len(anomaly_rows))
+        print("PCB foreground invalid anomalous images:", foreground_invalid_anomaly_count)
         print("PCB foreground ground-truth coverage on valid anomalies:", foreground_gt_coverage_micro)
         print("PCB foreground default pixel F1:", "{:.6f}".format(foreground_f1))
         print("PCB foreground default TP / FP / FN:", foreground_tp, "/", foreground_fp, "/", foreground_fn)
