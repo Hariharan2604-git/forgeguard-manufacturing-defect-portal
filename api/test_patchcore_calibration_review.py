@@ -67,7 +67,7 @@ class CalibrationReviewTests(unittest.TestCase):
         report = {
             "summary": [{
                 "path": "rectangular_roi",
-                "target_normal_pixel_fpr": 0.001,
+                "target_normal_pixel_fpr": 0.0025,
                 "held_out_normal_pixel_fpr_within_mask_mean": 0.0011,
                 "held_out_normal_image_false_alarm_rate_mean": 0.1,
                 "anomaly_pixel_precision_mean": 0.04,
@@ -91,6 +91,7 @@ class CalibrationReviewTests(unittest.TestCase):
         markdown = markdown_report(report, cases)
         self.assertIn("Anomaly P / R / F1", markdown)
         self.assertIn("Combined P / R / F1", markdown)
+        self.assertIn("0.250%", markdown)
         self.assertIn("exclude held-out normal-image false positives", markdown)
         self.assertIn("0.0200", markdown)
 
